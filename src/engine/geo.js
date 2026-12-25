@@ -16,10 +16,11 @@ export const merge = (list) => { const g = mergeGeometries(list); g.computeVerte
 
 /** Collects coloured quads into one mesh. */
 export class Quads {
-  constructor() { this.p = []; this.c = []; }
-  add(a, b, c, d, color) { for (const v of [a, b, c, a, c, d]) { this.p.push(...v); this.c.push(color.r, color.g, color.b); } }
+  constructor() { this.p = []; this.c = []; this.k = []; }
+  /** @param kind surface number for the ground shader in cityView.js */
+  add(a, b, c, d, color, kind = 0) { for (const v of [a, b, c, a, c, d]) { this.p.push(...v); this.c.push(color.r, color.g, color.b); this.k.push(kind); } }
   mesh(material) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(this.k, 1)); g.computeVertexNormals();
     return new THREE.Mesh(g, material);
   }
 }

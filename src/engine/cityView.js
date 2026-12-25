@@ -1,19 +1,50 @@
-// Draws the city from city.js: streets, blocks, buildings, ramps, water and sky.
+// Draws the city from city.js: streets, blocks, buildings, ramps, water and sky. Colours come from content `city.visual` (look.js).
 import * as THREE from 'three';
-import { box, merge, Quads } from './geo.js';
+import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
+import { Quads } from './geo.js';
+import { THEMES, visualOf } from './look.js';
+import { Street } from './street.js';
 
 const C = (h) => new THREE.Color(h);
-const COL = { road: C('#565b66'), cross: C('#5f6470'), walk: C('#cfc7b6'), fill: C('#b5ab99'), park: C('#7dbb58'), plaza: C('#dcc9a8'), lot: C('#6d717b'), shore: C('#e8d29b'), line: C('#f6f1e2'), yellow: C('#ffc928'), cut: C('#7a6f66'), cliff: C('#a08a70') };
-const WALLS = ['#f2b48a', '#f4e1b5', '#8fc1c9', '#e58f7b', '#c9d6df', '#f7cf7d', '#a9b7d9', '#d9a5b3', '#b8cfa4', '#eee6da'].map(C);
+const mixed = (a, b, t) => C(a).lerp(C(b), t);
+/** Surface numbers for the ground shader. */
+const ROAD = 1, WALK = 2, KERB = 3, FILL = 4, GRASS = 5, PAINT = 6, SAND = 7, FIELD = 8;
+const NOISE = `float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(rnd(i), rnd(i + vec2(1., 0.)), f.x), mix(rnd(i + vec2(0., 1.)), rnd(i + 1.), f.x), f.y); }`;
 
 export class CityView {
   constructor(city) {
-    this.city = city; this.group = new THREE.Group();
-    this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.trees(); this.surround();
+    this.city = city; this.group = new THREE.Group(); this.desert = city.theme === 'desert'; const v = this.visual = visualOf(city.def);
+    this.sky = { value: C(v.sky) }; this.haze = { value: C(v.fog) }; this.sunDir = { value: new THREE.Vector3(95, 150, 70).normalize() };
+    const road = C(v.road), walk = C(v.sidewalk);
+    this.col = { road, cross: road.clone().multiplyScalar(1.07), walk, kerb: mixed(v.sidewalk, '#ffffff', 0.35), fill: walk.clone().multiplyScalar(0.8), park: C('#7fae5c'), plaza: mixed(v.sidewalk, '#f0c890', 0.4), lot: road.clone().multiplyScalar(1.25), shore: C('#ecd59c'), line: C('#f1ecdd'), yellow: C('#ffc021'), cut: mixed(v.road, '#a07850', 0.45), cliff: C('#a08a70') };
+    if (this.desert) { const sand = mixed(v.sidewalk, '#c07f4c', 0.42), dirt = sand.clone().multiplyScalar(0.86); Object.assign(this.col, { sand, shore: sand, park: sand, fill: dirt, homes: sand.clone().multiplyScalar(0.94), farm: mixed(v.sidewalk, '#7d5233', 0.7) }); }
+    this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
+    this.street = new Street(city, v); this.group.add(this.street.group);
+    if (this.desert) this.open();
+  }
+  update(sim, camera) { this.dome.position.copy(camera.position); this.wave.value = sim.time; this.street.update(sim); }
+
+  /** Asphalt grain, paving joints and mown grass, from world position. No textures to download. */
+  groundMaterial(options = {}) {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...options });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vK = kind;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vK; varying vec3 vW; ${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 p = vW.xz; float px = max(fwidth(p.x), fwidth(p.y)), near = 1. - smoothstep(.15, .7, px), wide = noise(p * .09) * .6 + noise(p * .31) * .4; int k = int(vK + .5); float t = 1.;
+          if (k == ${ROAD}) t = .88 + wide * .22 + (noise(p * 17.) - .5) * .2 * near;
+          else if (k == ${PAINT}) t = .8 + .2 * smoothstep(.25, .5, noise(p * 2.7)) * near + .2 * (1. - near);
+          else if (k == ${WALK} || k == ${FILL}) { float cell = k == ${WALK} ? 2.5 : 4.; vec2 q = p / cell, f = abs(fract(q) - .5), w = fwidth(q); float joint = max(smoothstep(.5 - w.x * 1.4 - .008, .5, f.x), smoothstep(.5 - w.y * 1.4 - .008, .5, f.y)); t = (.92 + rnd(floor(q)) * .12 + wide * .06) * (1. - .3 * joint * (1. - smoothstep(.1, .45, max(w.x, w.y)))); }
+          else if (k == ${GRASS}) t = .78 + wide * .35 + (noise(p * 9.) - .5) * .22 * near;
+          else if (k == ${SAND}) t = .8 + wide * .34 + (noise(p * 5.) - .5) * .12 * near - .22 * smoothstep(.8, .9, noise(p * 3.1)) * near;
+          else if (k == ${FIELD}) { float row = abs(fract(p.x / 2.6) - .5) * 2., w = clamp(fwidth(p.x) * .8, 0., 1.), leaf = mix(smoothstep(.45, .7, row + (noise(p * 2.3) - .5) * .5), .42, smoothstep(.25, .8, w)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .36, .11), leaf * .85); t = .85 + wide * .3; }
+          diffuseColor.rgb *= t; }`);
+    };
+    return m;
   }
 
   ground() {
-    const { city } = this, B = city.bounds, q = new Quads();
+    const { city, col: COL } = this, B = city.bounds, q = new Quads();
     // Cut lines along each axis: road edges, sidewalk edges, and slices through the blocks so slopes stay smooth.
     const cuts = (roads, lo, hi) => {
       const out = [[lo, 'shore', -1]];
@@ -21,8 +52,9 @@ export class CityView {
         const a = r.at - r.width / 2, b = r.at + r.width / 2; out.push([a, 'road', i], [b, i < roads.length - 1 ? 'walk' : 'shore', i]);
         if (i === roads.length - 1) return;
         const end = roads[i + 1].at - roads[i + 1].width / 2, n = 8, s = b + 5, w = end - 5 - s;
+        out[out.length - 1][1] = 'kerb'; out.push([b + 0.4, 'walk', i]);
         for (let k = 0; k < n; k++) out.push([s + (w * k) / n, 'fill', i]);
-        out.push([end - 5, 'walk', i]);
+        out.push([end - 5, 'walk', i], [end - 0.4, 'kerb', i]);
       });
       out.push([hi, 'end', 0]); return out;
     };
@@ -30,19 +62,20 @@ export class CityView {
     for (let a = 0; a < X.length - 1; a++) for (let b = 0; b < Z.length - 1; b++) {
       const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0];
       const kind = kinds.get(`${i},${j}`);
-      const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
+      const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'kerb' || kz === 'kerb' ? COL.kerb : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
+      const surface = col === COL.shore ? (this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.desert ? SAND : col === COL.park ? GRASS : FILL;
       const v = (x, z) => [x, city.height(x, z), z];
-      q.add(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0), col);
+      q.add(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0), col, surface);
     }
-    // Cliffs down to the water all round.
+    // Cliffs down to the water all round. In the desert the land simply carries on (open()).
     const edge = (ax, az, bx, bz) => { const n = 60; for (let k = 0; k < n; k++) { const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n; q.add([x0, city.height(x0, z0), z0], [x1, city.height(x1, z1), z1], [x1, -8, z1], [x0, -8, z0], COL.cliff); } };
-    edge(B.x0, B.z0, B.x1, B.z0); edge(B.x1, B.z0, B.x1, B.z1); edge(B.x1, B.z1, B.x0, B.z1); edge(B.x0, B.z1, B.x0, B.z0);
-    const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.receiveShadow = true; this.group.add(m);
+    if (!this.desert) { edge(B.x0, B.z0, B.x1, B.z0); edge(B.x1, B.z0, B.x1, B.z1); edge(B.x1, B.z1, B.x0, B.z1); edge(B.x0, B.z1, B.x0, B.z0); }
+    const m = q.mesh(this.groundMaterial()); m.receiveShadow = true; this.group.add(m);
   }
 
   markings() {
-    const { city } = this, q = new Quads(), h = (x, z, up) => [x, city.height(x, z) + up, z];
-    const strip = (x0, x1, z0, z1, col, up = 0.035) => q.add(h(x0, z0, up), h(x0, z1, up), h(x1, z1, up), h(x1, z0, up), col);
+    const { city, col: COL } = this, q = new Quads(), h = (x, z, up) => [x, city.height(x, z) + up, z];
+    const strip = (x0, x1, z0, z1, col, up = 0.035) => q.add(h(x0, z0, up), h(x0, z1, up), h(x1, z1, up), h(x1, z0, up), col, PAINT);
     const lane = city.X[0].width / city.lanes, half = city.X[0].width / 2;
     for (const n of city.nodes) for (const l of n.links) {
       if (l.to.id < n.id) continue;
@@ -51,34 +84,80 @@ export class CityView {
       for (const o of [-0.28, 0.28]) for (let s = a + 6; s < b - 6; s += 13) put(s, Math.min(b - 6, s + 13), o, 0.11, COL.yellow);
       for (let k = 1; k < city.lanes / 2; k++) for (const side of [-1, 1]) for (let s = a + 8; s < b - 9; s += 11) put(s, s + 4.5, side * k * lane, 0.12, COL.line);
       for (const s of [a + 1, b - 4]) for (let o = -half + 1.4; o < half - 1; o += 2.4) put(s, s + 3, o + 0.6, 0.6, COL.line);
+      for (const o of [-half + 1, half - 1]) for (let s = a + 7; s < b - 7; s += 14) put(s, Math.min(b - 7, s + 14), o, 0.07, COL.line);
+      // Stop lines and lane arrows, on the right-hand side of each direction.
+      for (const d of [1, -1]) {
+        const side = (alongX ? 1 : -1) * d, line = d > 0 ? b - 5.6 : a + 5.6, tip = d > 0 ? b - 13 : a + 13; put(line - 0.3, line + 0.3, side * half / 2, half / 2 - 0.9, COL.line);
+        for (let k = 0; k < city.lanes / 2; k++) {
+          const o = side * (k + 0.5) * lane, at = (s, w) => (alongX ? h(tip - d * s, mid + o + w, 0.035) : h(mid + o + w, tip - d * s, 0.035)); put(Math.min(tip - d * 1.6, tip - d * 5), Math.max(tip - d * 1.6, tip - d * 5), o, 0.13, COL.line);
+          q.add(at(0, 0), at(1.8, 0.55), at(1.8, 0.55), at(1.8, -0.55), COL.line, PAINT);
+          if (k === city.lanes / 2 - 1) q.add(at(4, 0), at(3.4, 0), at(2.2, side * 1.2), at(2.8, side * 1.2), COL.line, PAINT);
+        }
+      }
     }
     // Shortcut lanes: worn dirt between chevrons, so they read as drivable.
     for (const s of city.shortcuts) {
       const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len, w = s.width / 2;
       const at = (t, o, up) => h(s.from.x + ux * t - uz * o, s.from.z + uz * t + ux * o, up);
-      for (let t = 24; t < len - 24; t += 5) for (let o = -w; o < w; o += w / 2) q.add(at(t, o, 0.06), at(t, o + w / 2, 0.06), at(t + 5, o + w / 2, 0.06), at(t + 5, o, 0.06), COL.cut);
+      for (let t = 24; t < len - 24; t += 5) for (let o = -w; o < w; o += w / 2) q.add(at(t, o, 0.06), at(t, o + w / 2, 0.06), at(t + 5, o + w / 2, 0.06), at(t + 5, o, 0.06), COL.cut, ROAD);
       for (let t = 30; t < len - 30; t += 18) for (const d of [-1, 1]) q.add(at(t, 0, 0.14), at(t + 1.6, 0, 0.14), at(t - 1.4, d * 3, 0.14), at(t - 3, d * 3, 0.14), COL.yellow);
     }
-    const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; this.group.add(m);
+    const m = q.mesh(this.groundMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; this.group.add(m);
   }
 
+  /** One draw call for every building. The facade is worked out per pixel: shop front, windows in one of four styles, roof. */
   buildings() {
-    const list = this.city.boxes, mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-    // Window grid from world position: cheap, and it makes speed readable.
+    const { city, visual: v } = this, list = city.boxes.filter((o) => o.kind !== 'landmark'), mat = new THREE.MeshLambertMaterial(), uniforms = { uSky: this.sky, uHaze: this.haze, uSun: this.sunDir };
     mat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (instanceMatrix * vec4(position, 1.)).xyz; vN = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <color_fragment>', `#include <color_fragment>
-        if (abs(vN.y) < .5) {
-          vec2 p = vec2(abs(vN.x) > .5 ? vW.z : vW.x, vW.y) / vec2(3.6, 3.8), f = fract(p), w = fwidth(p);
-          vec2 e = smoothstep(vec2(.2, .28) - w, vec2(.2, .28) + w, f) * (1. - smoothstep(vec2(.8, .82) - w, vec2(.8, .82) + w, f));
-          float r = fract(sin(dot(floor(p), vec2(12.9, 78.2))) * 43758.5), k = e.x * e.y * (1. - smoothstep(.35, .9, max(w.x, w.y)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .25, .36), vec3(.5, .68, .8), r * .7), k * .82);
+      Object.assign(s.uniforms, uniforms);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+        attribute vec4 aBox, aGround, aStreet, aInfo; attribute vec3 aShop; varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+        vW = (instanceMatrix * vec4(position, 1.)).xyz; vN = normal; vBox = aBox; vGround = aGround; vStreet = aStreet; vInfo = aInfo; vShop = aShop;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo; uniform vec3 uSky, uHaze, uSun; ${NOISE}
+        float band(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1. - smoothstep(b - w, b + w, v)); }`).replace('#include <color_fragment>', `#include <color_fragment>
+        if (vN.y > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .41, .4), .55) * (.85 + noise(vW.xz * .5) * .2);
+        else if (vN.y > -.5) {
+          vec2 q = (vW.xz - vBox.xy) / (vBox.zw - vBox.xy); float h = vW.y - mix(mix(vGround.x, vGround.y, q.x), mix(vGround.z, vGround.w, q.x), q.y), top = vInfo.y - vW.y, seed = vInfo.x; int kind = int(vInfo.z + .5);
+          bool xFace = abs(vN.x) > .5; float len = xFace ? vBox.w - vBox.y : vBox.z - vBox.x, s = xFace ? vW.z - vBox.y : vW.x - vBox.x, street = xFace ? (vN.x < 0. ? vStreet.x : vStreet.y) : (vN.z < 0. ? vStreet.z : vStreet.w);
+          vec3 eye = normalize(cameraPosition - vW), up = reflect(-eye, vN), wall = diffuseColor.rgb, mirror = mix(uHaze, uSky, smoothstep(0., .6, up.y)); float sheen = .25 + .6 * pow(1. - abs(dot(eye, vN)), 2.);
+          vec2 px = vec2(fwidth(s), fwidth(vW.y)); float glint = 0.;
+          if (kind == 0) {
+            int style = vInfo.w > 1.5 ? (fract(seed * 7.13) < .6 ? 3 : 0) : vInfo.w > .5 ? 2 : int(fract(seed * 7.13) * 3.);
+            float cell = style == 0 ? 3.2 : style == 1 ? 6. : style == 2 ? 2.2 : 2.6, n = max(1., floor(len / cell + .5)), rows = 3.7;
+            vec2 p = vec2(s / len * n, (top - 1.1) / rows), f = fract(p), w = px / vec2(len / n, rows) + 1e-4; f.y = 1. - f.y;
+            vec4 r = style == 0 ? vec4(.24, .76, .22, .78) : style == 1 ? vec4(.04, .96, .32, .8) : style == 2 ? vec4(.05, .95, .1, .94) : vec4(.3, .7, .12, .86);
+            float open = step(1.1, top) * step(street > .5 ? 5. : 2.4, h), glass = band(f.x, r.x, r.y, w.x) * band(f.y, r.z, r.w, w.y), frame = band(f.x, r.x - .05, r.y + .05, w.x) * band(f.y, r.z - .04, r.w + .03, w.y) - glass;
+            float sharp = 1. - smoothstep(.3, .8, max(w.x, w.y)), cover = (r.y - r.x) * (r.w - r.z), id = rnd(floor(p) + seed * 91.); glass = mix(cover, glass, sharp) * open; frame *= sharp * open;
+            if (style != 2) wall *= 1. - .1 * band(f.y, .0, .035, w.y) * sharp;
+            if (style == 0) wall *= 1. - .07 * step(.5, fract(vW.y * 2.2)) * (1. - smoothstep(.1, .5, px.y * 2.2));
+            vec3 pane = mix(vec3(.035, .06, .09), mirror, sheen * .8); pane = mix(pane, vec3(.75, .7, .6), step(.72, id) * step(f.y, .55 + id * .3) * .55 * sharp * (style == 2 ? .3 : 1.));
+            pane *= .72 + .28 * smoothstep(r.z, r.w, 1. - f.y * .6);
+            diffuseColor.rgb = mix(wall, wall * .55 + .35, frame * .7); diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
+            glint = glass * pow(max(dot(reflect(-eye, vN), uSun), 0.), 60.);
+            if (street > .5 && h < 4.5) {                       // shop front
+              float bays = max(1., floor(len / 5.2 + .5)), b = s / len * bays, x = fract(b), wx = px.x / (len / bays) + 1e-4, door = step(.62, rnd(vec2(floor(b), seed * 53.)));
+              float show = band(x, .07, .93, wx) * band(h, mix(.55, .08, door * step(.36, x) * step(x, .64)), 3., px.y); vec3 inside = mix(vec3(.05, .06, .08), vec3(.95, .74, .45) * (.35 + .5 * rnd(vec2(floor(b * 3.), seed))), smoothstep(3., .4, h) * .75);
+              inside = mix(inside, mirror, sheen * .55); show *= 1. - .8 * max(band(x, .345, .36, wx), band(x, .64, .655, wx)) * door;
+              diffuseColor.rgb = mix(vShop * .55, inside, show); diffuseColor.rgb = mix(diffuseColor.rgb, vShop, smoothstep(3.2 - px.y, 3.2 + px.y, h)); diffuseColor.rgb *= 1. - .45 * band(h, 4.32, 4.5, px.y);
+            }
+          } else if (kind == 1) diffuseColor.rgb = mix(wall, vec3(.09, .1, .12), band(h, 1.3, 3.6, px.y) * band(fract(s / 6.), .06, .94, px.x / 6.));
+          else if (kind == 4) {                                 // home: a door, and shuttered windows
+            float n = max(2., floor(len / 3.4)), c = s / len * n, x = fract(c), wx = px.x / (len / n) + 1e-4, door = step(.5, 1. - abs(floor(c) - floor(fract(seed * 5.) * n))); float pane = band(x, .33, .67, wx) * band(h, 1., 2.2, px.y) * (1. - door), shut = band(x, .18, .82, wx) * band(h, .95, 2.25, px.y) * (1. - door) - pane;
+            diffuseColor.rgb = mix(wall, vShop, max(shut, 0.) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.05, .07, .09), mirror, sheen * .8), pane); diffuseColor.rgb = mix(diffuseColor.rgb, vShop * .8, door * band(x, .34, .66, wx) * band(h, -1., 2.15, px.y));
+          } else if (kind == 5) { float near = 1. - smoothstep(.15, .5, px.x); diffuseColor.rgb = wall * (1. - .28 * step(.9, fract(s * 2.2)) * near); float b = abs(s - len * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .88, .78), (1. - smoothstep(2.4, 2.4 + px.x, b)) * (1. - smoothstep(4., 4. + px.y, h)) * max(step(2.05, b), step(3.65, h))); }
+          else if (kind == 2) diffuseColor.rgb = mix(wall, mix(vec3(.05, .08, .11), mirror, sheen), band(fract(vW.y / 3.), .2, .85, px.y / 3.) * band(fract(s / 2.5), .05, .95, px.x / 2.5));
+          diffuseColor.rgb *= mix(.68, 1., smoothstep(0., 6., h)); totalEmissiveRadiance += vec3(1., .85, .6) * glint * 2.5;
         }`);
     };
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length), M = new THREE.Matrix4(), c = new THREE.Color();
+    const n = list.length, geo = new THREE.BoxGeometry(1, 1, 1), mesh = new THREE.InstancedMesh(geo, mat, n), M = new THREE.Matrix4(), c = new THREE.Color(), att = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); geo.setAttribute(k, a); return a; };
+    geo.deleteAttribute('uv'); const aBox = att('aBox', 4), aGround = att('aGround', 4), aStreet = att('aStreet', 4), aInfo = att('aInfo', 4), aShop = att('aShop', 3), walls = v.buildingPalette.map(C), shops = v.signPalette.map(C);
     list.forEach((o, i) => {
       M.makeScale(o.x1 - o.x0, o.y1 - o.y0, o.z1 - o.z0).setPosition((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2); mesh.setMatrixAt(i, M);
-      c.copy(o.kind === 'deck' ? C('#aab0b8') : o.kind === 'monument' ? C('#fff3d6') : WALLS[Math.floor(o.tone * 9.99)]).multiplyScalar(0.86 + ((o.tone * 37) % 1) * 0.16); mesh.setColorAt(i, c);
+      const kind = { building: 0, deck: 1, bridge: 2, home: 4, barn: 5 }[o.kind] ?? 3, tall = o.y1 - o.y0 > 34, f = city.faces(o);
+      c.copy(o.kind === 'deck' ? C('#b4b8bd') : o.kind === 'monument' ? C('#fff3d6') : o.kind === 'barn' ? C(v.signPalette[0]).lerp(C('#ffffff'), 0.12) : walls[Math.floor(o.tone * walls.length * 0.999)]).multiplyScalar(0.88 + ((o.tone * 37) % 1) * 0.16); mesh.setColorAt(i, c);
+      aBox.setXYZW(i, o.x0, o.z0, o.x1, o.z1); aGround.setXYZW(i, city.height(o.x0, o.z0), city.height(o.x1, o.z0), city.height(o.x0, o.z1), city.height(o.x1, o.z1)); aStreet.setXYZW(i, ...f);
+      aInfo.setXYZW(i, (o.tone * 61) % 1, o.y1, kind, this.desert ? 2 : tall && (o.tone * 13) % 1 < 0.6 ? 1 : 0); c.copy(shops[Math.floor(((o.tone * 101) % 1) * shops.length)]); aShop.setXYZ(i, c.r, c.g, c.b);
     });
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
   }
@@ -98,27 +177,50 @@ export class CityView {
     const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; this.group.add(m);
   }
 
-  trees() {
-    const { city } = this; if (!city.trees.length) return;
-    const g = merge([box(0.5, 3, 0.5, 0, 1.4, 0, '#7a5a3c'), box(3.4, 3, 3.4, 0, 4, 0, '#4f9a45', 0.75), box(2.2, 2, 2.2, 0, 6.2, 0, '#68b552', 0.6)]);
-    const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), city.trees.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    city.trees.forEach((t, i) => m.setMatrixAt(i, M.compose(new THREE.Vector3(t.x, city.height(t.x, t.z), t.z), Q.setFromAxisAngle(up, t.x), new THREE.Vector3(t.s, t.s, t.s))));
-    m.castShadow = true; m.frustumCulled = false; this.group.add(m);
-  }
-
   surround() {
-    const B = this.city.bounds;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshBasicMaterial({ color: '#2c9fc6' })); water.rotation.x = -Math.PI / 2; water.position.y = -5; this.group.add(water);
+    const B = this.city.bounds, { sky: uSky, haze: uHaze, sunDir: uSun } = this, uTime = this.wave = { value: 0 }, uTint = { value: C(this.visual.sun) };
+    const vary = 'varying vec3 v; void main() { vec4 w = modelMatrix * vec4(position, 1.); v = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+    const water = this.desert ? null : new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uSky, uHaze, uSun, uTime, uTint }, vertexShader: vary, fragmentShader: `varying vec3 v; uniform vec3 uSky, uHaze, uSun, uTint; uniform float uTime; ${NOISE}
+      void main() {
+        vec3 to = cameraPosition - v; float d = length(to), calm = 1. / (1. + d * .006); vec3 eye = to / d; vec2 p = v.xz * .12;
+        vec2 slope = vec2(noise(p + uTime * .35) - noise(p.yx * 1.7 - uTime * .28), noise(p * 1.3 - uTime * .3) - noise(p.yx + 9. + uTime * .33)); vec3 n = normalize(vec3(slope.x * calm, 2.2, slope.y * calm)), r = reflect(-eye, n);
+        float f = .06 + .94 * pow(1. - max(dot(eye, n), 0.), 4.); vec3 c = mix(uSky * vec3(.16, .52, .55) + vec3(0., .03, .04), mix(uHaze, uSky, smoothstep(0., .5, abs(r.y))), f * .8);
+        c += uTint * pow(max(dot(r, uSun), 0.), 220.) * 3.; gl_FragColor = vec4(mix(c, uHaze, smoothstep(500., 2600., d)), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })); if (water) { water.position.y = -5; this.group.add(water); this.shoreline(B); }
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(3400, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSky, uHaze, uSun, uTint, uTime, uCloud: { value: THEMES[this.city.theme].clouds } },
+      vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 v; uniform vec3 uSky, uHaze, uSun, uTint; uniform float uTime, uCloud; ${NOISE}
+      void main() {
+        vec3 d = normalize(v); vec3 c = mix(uHaze, uSky, pow(smoothstep(-.02, .5, d.y), .75)); c = mix(c, uSky * .72, smoothstep(.45, 1., d.y));
+        if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.6 + uTime * .004; float n = noise(p) * .5 + noise(p * 2.1 + 3.) * .27 + noise(p * 4.3 + 7.) * .15 + noise(p * 9.) * .08, k = smoothstep(.52, .78, n) * smoothstep(.015, .16, d.y); c = mix(c, mix(uHaze * .82, vec3(1.02), smoothstep(.5, .85, n + d.y * .15)), k * .82 * uCloud); }
+        float s = max(dot(d, uSun), 0.); c += uTint * (pow(s, 900.) * 6. + pow(s, 12.) * .16); gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })); this.dome.renderOrder = 5; /* after the city, so only open sky is shaded */ this.dome.frustumCulled = false; this.group.add(this.dome);
+  }
+  shoreline(B) {
     // Rail along the edge of the world.
     const q = new Quads(), red = C('#e8483c'), white = C('#fff8ea');
-    const rail = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 5); for (let k = 0; k < n; k++) { const p = (t) => [ax + ((bx - ax) * t) / n, az + ((bz - az) * t) / n], [x0, z0] = p(k), [x1, z1] = p(k + 1), y0 = this.city.height(x0, z0), y1 = this.city.height(x1, z1); q.add([x0, y0 + 1.2, z0], [x1, y1 + 1.2, z1], [x1, y1, z1], [x0, y0, z0], k % 2 ? red : white); } };
+    const rail = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 5); for (let k = 0; k < n; k++) { const p = (t) => [ax + ((bx - ax) * t) / n, az + ((bz - az) * t) / n], [x0, z0] = p(k), [x1, z1] = p(k + 1), y0 = this.city.height(x0, z0), y1 = this.city.height(x1, z1); q.add([x0, y0 + 1.2, z0], [x1, y1 + 1.2, z1], [x1, y1 + 0.35, z1], [x0, y0 + 0.35, z0], k % 2 ? red : white); } };
     rail(B.x0, B.z0, B.x1, B.z0); rail(B.x1, B.z0, B.x1, B.z1); rail(B.x1, B.z1, B.x0, B.z1); rail(B.x0, B.z1, B.x0, B.z0);
     this.group.add(q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-      vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec3 v; void main() { float h = normalize(v).y; vec3 c = mix(vec3(.80, .91, .95), vec3(.20, .55, .90), smoothstep(-.02, .55, h)); gl_FragColor = vec4(c, 1.); }' }));
-    this.group.add(this.sky);
+    // Hills across the water, already the colour of the air between.
+    const hills = new Quads(), far = C(this.visual.fog).lerp(C(this.visual.sky), 0.4).multiply(C('#a9c9c0')), pale = far.clone().lerp(C(this.visual.fog), 0.6), N = 96;
+    const ridge = (r, tall, seed, col) => { const y = (k) => { const a = (k % N) / N * Math.PI * 2; return -5 + tall * Math.max(0, 0.35 + 0.4 * Math.sin(a * 3 + seed) + 0.25 * Math.sin(a * 7 + seed * 2) + 0.12 * Math.sin(a * 17 + seed * 3)); }; for (let k = 0; k < N; k++) { const p = (i, up) => [Math.cos(i / N * Math.PI * 2) * r, up, Math.sin(i / N * Math.PI * 2) * r]; hills.add(p(k, -6), p(k + 1, -6), p(k + 1, y(k + 1)), p(k, y(k)), col); } };
+    ridge(2800, 230, 1, pale); ridge(2400, 130, 4, far); this.group.add(hills.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
   }
+
+  /** Desert: land to the horizon, homes' roofs, poles and wires, landmarks. */
+  open() {
+    const { city, col, visual: v, group } = this, st = this.street, many = (geo, list, shadow) => st.many(geo, list, st.flat, shadow), { land, fence } = outskirts(city, col, many);
+    const ground = land.mesh(this.groundMaterial()); ground.receiveShadow = true; group.add(ground, fence.mesh(st.lit), wires(city, many).mesh(st.lit));
+    group.add(mesas(v.fog, v.sky).mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
+    for (const m of [roofs(city, v), landmarks(city, v)]) if (m) group.add(m);
+  }
+  /** Give the graphics card its memory back. */
+  dispose() { this.group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); }
 
   /** Name boards on the corner of each destination. */
   signs(destinations) {
@@ -126,7 +228,7 @@ export class CityView {
     for (const d of destinations) {
       const x = d.x + (d.x > 0 ? -o : o), z = d.z + (d.z > 0 ? -o : o), y = city.height(x, z);
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
-      g.fillStyle = '#16181f'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#ffc928'; for (let k = 0; k < 32; k++) g.fillRect(k * 16, k % 2 ? 0 : 8, 16, 8);
+      g.fillStyle = '#16181f'; g.fillRect(0, 0, 512, 128); g.fillStyle = this.visual.accent; for (let k = 0; k < 32; k++) g.fillRect(k * 16, k % 2 ? 0 : 8, 16, 8);
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; let size = 64; do g.font = `800 ${size -= 3}px "Barlow Condensed", "Arial Narrow", sans-serif`; while (g.measureText(d.name.toUpperCase()).width > 480); g.fillText(d.name.toUpperCase(), 256, 74);
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); s.scale.set(13, 3.25, 1); s.position.set(x, y + 9, z); this.group.add(s);

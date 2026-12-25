@@ -1,6 +1,7 @@
 import { city, traffic, roadDistance } from './city.js'
 import { passengers } from './passengers.js'
-import { quote, tiers, rules, groups } from './fares.js'
+import { quote, tiers, rules, groups, license, settle, stunt } from './fares.js'
+import { florence, florencePassengers, florenceGroups } from './florence.js'
 export * from './city.js'
 export * from './passengers.js'
 export * from './fares.js'
@@ -16,14 +17,34 @@ function unique(items, key) {
 const label = s => typeof s === 'string' && s.trim().length > 0
 const positive = n => Number.isFinite(n) && n > 0
 
+const hex = value => typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)
+
+function validateColors(record, path, colors, palettes = []) {
+  if (record === undefined) return
+  check(record && typeof record === 'object' && !Array.isArray(record), 'Invalid ' + path)
+  for (const [key, value] of Object.entries(record)) {
+    const valid = palettes.includes(key)
+      ? Array.isArray(value) && value.length && Array.from(value).every(hex)
+      : colors.includes(key) && hex(value)
+    check(valid, 'Invalid ' + path + '.' + key)
+  }
+}
+
 export function validateContent(map = city, riders = passengers, cars = traffic) {
+  if (!arguments.length) {
+    unique(maps, m => m.id)
+    for (const entry of maps) entry.validateContent()
+    return true
+  }
   const { grid: g, pickups, destinations, ramps, shortcuts } = map
   const { spacing, width, origin, columnHeights, rowHeights } = g
   check(label(map.name) && Number.isFinite(origin) && positive(width) && width < spacing &&
     positive(spacing) && Number.isInteger(g.lanes) && g.lanes >= 2 && !(g.lanes % 2) &&
     [columnHeights, rowHeights].every(a => a.length >= 2 && a.every(Number.isFinite)), 'Invalid grid')
-  check(label(map.arrow?.style) && /^#[a-f0-9]{6}$/i.test(map.arrow.color) &&
+  check(label(map.arrow?.style) && hex(map.arrow.color) &&
     (map.arrow.asset === null || label(map.arrow.asset)), 'Invalid arrow')
+  validateColors(map.visual, 'visual', ['sky', 'fog', 'sun', 'road', 'sidewalk', 'accent'],
+    ['buildingPalette', 'signPalette'])
   function node({ x, y, z }) {
     const c = (x - origin) / spacing, r = (z - origin) / spacing
     return [x,y,z].every(Number.isFinite) && Number.isInteger(c) && Number.isInteger(r) &&
@@ -62,6 +83,7 @@ export function validateContent(map = city, riders = passengers, cars = traffic)
     cars.intersectionClearance * 2 + cars.minGap <= spacing, 'Invalid traffic')
   unique(riders, p => p.name)
   for (const p of riders) {
+    validateColors(p.look, p.id + '.look', ['coat', 'skin', 'hair', 'hat'])
     check(label(p.name) && tiers.some(t => t.id === p.tier) &&
       ['pickup','stunt','collision','delivery','timeout'].every(k => label(p.lines?.[k])) &&
       p.lines.pickup.includes('{place}'), 'Invalid passenger ' + p.id)
@@ -72,64 +94,90 @@ export function validateContent(map = city, riders = passengers, cars = traffic)
   return true
 }
 
-function routeMeters(from, stops) {
-  let meters = 0
-  for (const stop of stops) {
-    const to = city.destinations.find(d => d.id === stop.destinationId)
-    check(to && passengers.some(p => p.id === stop.passengerId), 'Invalid fare reference')
-    meters += roadDistance(from, to)
-    from = to
-  }
-  return meters
-}
-
-export function validateFare(fare) {
-  const { pickupId, stops } = fare
-  const from = city.pickups.find(p => p.id === pickupId)
-  check(from && Array.isArray(stops) && stops.length >= 1 && stops.length <= 4, 'Invalid pickup or party')
-  unique(stops, s => s.passengerId)
-  unique(stops, s => s.destinationId)
-  const meters = routeMeters(from, stops)
-  if (stops.length === 1)
-    check(passengers.find(p => p.id === stops[0].passengerId).tier === fare.tier, 'Invalid solo tier')
-  check(Object.entries(quote(meters)).every(([k,v]) => fare[k] === v), 'Incorrect fare quote')
-  return true
-}
-
-export function generateFares(random = Math.random, { groups: includeGroups = true } = {}) {
-  validateContent()
-  function pick(options) {
-    const n = random()
-    check(Number.isFinite(n) && n >= 0 && n < 1, 'Expected random number in [0,1)')
-    return options[Math.floor(n * options.length)]
-  }
-  // Reserve authored routes before rolling singles so their pickups stay free.
-  const parties = new Map()
-  const available = [...city.pickups]
-  if (includeGroups) for (const group of groups) {
-    const { pickupId, name, stops } = group
-    const index = available.findIndex(a => a.id === pickupId)
-    const lead = passengers.find(p => p.id === stops[0]?.passengerId)
-    check(index >= 0 && lead && !parties.has(lead.id) && stops.length >= 2 && label(name),
-      'Invalid group ' + name)
-    const [origin] = available.splice(index, 1)
-    const price = quote(routeMeters(origin, stops))
-    check(price.tier === lead.tier, 'Group changes class ' + name)
-    const fare = { pickupId, groupName: name, stops: stops.map(s => ({ ...s })), ...price }
-    validateFare(fare)
-    parties.set(lead.id, fare)
-  }
-  return passengers.map(p => {
-    if (parties.has(p.id)) return parties.get(p.id)
-    const choices = []
-    for (const a of available) for (const b of city.destinations) {
-      const price = quote(roadDistance(a,b))
-      if (price.tier === p.tier) choices.push({ pickupId: a.id,
-        stops: [{ passengerId: p.id, destinationId: b.id }], ...price })
+function mapBundle(id, city, passengers, groups) {
+  function routeMeters(from, stops) {
+    let meters = 0
+    for (const stop of stops) {
+      const to = city.destinations.find(d => d.id === stop.destinationId)
+      check(to && passengers.some(p => p.id === stop.passengerId), 'Invalid fare reference')
+      meters += roadDistance(from, to)
+      from = to
     }
-    const fare = pick(choices)
-    validateFare(fare)
-    available.splice(available.findIndex(a => a.id === fare.pickupId), 1)
-    return fare
-  })
+    return meters
+  }
+
+  function validateFare(fare) {
+    const { pickupId, stops } = fare
+    const from = city.pickups.find(p => p.id === pickupId)
+    check(from && Array.isArray(stops) && stops.length >= 1 && stops.length <= 4, 'Invalid pickup or party')
+    unique(stops, s => s.passengerId)
+    unique(stops, s => s.destinationId)
+    const meters = routeMeters(from, stops)
+    if (stops.length === 1)
+      check(passengers.find(p => p.id === stops[0].passengerId).tier === fare.tier, 'Invalid solo tier')
+    check(Object.entries(quote(meters)).every(([k,v]) => fare[k] === v), 'Incorrect fare quote')
+    return true
+  }
+
+  function reserveGroups(available) {
+    // Reserve authored routes before rolling singles so their pickups stay free.
+    const parties = new Map()
+    for (const group of groups) {
+      const { pickupId, name, stops } = group
+      const index = available.findIndex(a => a.id === pickupId)
+      const lead = passengers.find(p => p.id === stops[0]?.passengerId)
+      check(index >= 0 && lead && !parties.has(lead.id) && stops.length >= 2 && label(name),
+        'Invalid group ' + name)
+      const [origin] = available.splice(index, 1)
+      const price = quote(routeMeters(origin, stops))
+      check(price.tier === lead.tier, 'Group changes class ' + name)
+      const fare = { pickupId, groupName: name, stops: stops.map(s => ({ ...s })), ...price }
+      validateFare(fare)
+      parties.set(lead.id, fare)
+    }
+    return parties
+  }
+
+  function validateMap() {
+    validateContent(city, passengers, traffic)
+    reserveGroups([...city.pickups])
+    return true
+  }
+
+  function generateFares(random = Math.random, { groups: includeGroups = true } = {}) {
+    validateContent(city, passengers, traffic)
+    function pick(options) {
+      const n = random()
+      check(Number.isFinite(n) && n >= 0 && n < 1, 'Expected random number in [0,1)')
+      return options[Math.floor(n * options.length)]
+    }
+    const available = [...city.pickups]
+    const parties = includeGroups ? reserveGroups(available) : new Map()
+    return passengers.map(p => {
+      if (parties.has(p.id)) return parties.get(p.id)
+      const choices = []
+      for (const a of available) for (const b of city.destinations) {
+        const price = quote(roadDistance(a,b))
+        if (price.tier === p.tier) choices.push({ pickupId: a.id,
+          stops: [{ passengerId: p.id, destinationId: b.id }], ...price })
+      }
+      const fare = pick(choices)
+      validateFare(fare)
+      available.splice(available.findIndex(a => a.id === fare.pickupId), 1)
+      return fare
+    })
+  }
+
+  return {
+    id, city, grid: city.grid, destinations: city.destinations, pickups: city.pickups,
+    passengers, groups, traffic, tiers, rules, roadDistance, quote, stunt, settle, license,
+    validateContent: validateMap, validateFare, generateFares
+  }
 }
+
+const kiteBay = mapBundle('kiteBay', city, passengers, groups)
+export const maps = [
+  mapBundle('florence', florence, florencePassengers, florenceGroups),
+  kiteBay
+]
+export const { generateFares, validateFare } = kiteBay

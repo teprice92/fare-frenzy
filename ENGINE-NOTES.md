@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.2.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.4.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,70 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.4.0 Florence and map select
+
+**Choosing a map.** The title screen has a picture per map: click one, or move to the row and press left or right. The city behind the menu changes with it. The choice is saved (`ff-map`); a first visit opens the first map in content, Florence. `?map=florence` or `?map=kitebay` picks one from the URL. Maps can't be changed during a shift.
+
+**Loading.** `loadMaps()` in `content.js` reads `maps` from the content and checks each bundle on its own. `Game.setMap()` builds the new city completely before letting go of the old one.
+
+| What goes wrong | What plays |
+|---|---|
+| Florence is invalid or incomplete | Kite Bay, and Florence is not in the menu |
+| Florence is valid but drawing it throws | The same |
+| Content has no `maps` list | Its top-level exports, as one map |
+| Nothing in the content loads, including a missing `florence.js`, which `index.js` imports | The built-in map |
+
+Each case logs a console warning.
+
+**Desert theme.** `themeOf` in `look.js` decides how a map is dressed: `city.visual.theme` (`coast` or `desert`) if given, otherwise from the fog colour. Red well above blue is dust, so desert. Florence uses the fog rule. The content validator currently rejects a `theme` key, so allow it there before using it.
+
+The desert theme, in `desert.js` unless noted:
+
+- Low buildings with plank porches and false fronts (`street.js`), homes with pitched roofs, farm fields with barns, open scrub (`city.js`).
+- Saguaros, mesquite, agave and brush, telegraph wires, a ranch fence, and open land out to mesas instead of the sea.
+- Landmarks beside destinations: courthouse with clock tower, water tower, missions, diners, farm windmills. Picked from the destination's name (`LANDMARKS` in `look.js`) or from `destination.landmark`. They are solid. All are our own shapes, with no real brands. The courthouse is generic, not a copy of the real one.
+- Shop signs are generic desert trades.
+
+Buildings, homes, barns and landmarks are solid; porches, posts and plants are drive-through, as in Kite Bay.
+
+**Unchanged.** `car.js`, `lean.js`, `input.js`, `traffic.js`, `peds.js`, `shift.js`, `sim.js`, `bot.js` and `camera.js` are byte-identical to v0.3.0. Kite Bay's layout is pinned to v0.3.0 by a test.
+
+**To add a map:** add its bundle to `maps` in the content. For a new look, add a theme to `THEMES` in `look.js` and branch on `city.theme`. Three or more maps will squeeze the pictures on the title screen.
+
+## v0.3.0 graphics and the PC models
+
+Looks only. `car.js`, `lean.js`, `input.js`, `traffic.js`, `peds.js`, `shift.js` and `sim.js` are byte-identical to v0.2.0. `city.js` gained one read-only helper, `faces()`.
+
+**PC models.** Snapshot pushes carry text only, so no `.glb` in `assets/pc-import/` reaches the public repo. `tools/build-models.py` (numpy, Pillow) turns them into base64 text in `assets/models/`; `models.js` decodes those. The originals are only needed to rebuild.
+
+| PC file | Original | Shipped text | Triangles | Used for |
+|---|---|---|---|---|
+| `SM_Cab_Yellow.glb` | 4,452,640 B | 1,301,344 B | 14,872 | Default cab |
+| `SM_RRR_FareMarker.glb` | 280,760 B | 79,468 B | 1,552 | Marker over each waiting fare, in the class colour |
+| `SM_RRR_Arrow_Wood.glb` | 177,456 B | 68,864 B | 978 | `city.arrow.style: 'wood'` |
+| `SM_RRR_Arrow_Neon.glb` | 1,376,632 B | 266,636 B | 7,640 | `city.arrow.style: 'neon'` |
+| `SM_RRR_Arrow_Tokyo.glb` | 3,110,396 B | 874,140 B | 17,272 | `city.arrow.style: 'tokyo'` |
+
+- No triangles were removed. The savings are shared corners, 8 and 16 bit attributes, dropped UVs, and the cab texture going from 2048 to 1536 px. A game loads the cab, the marker and at most one arrow.
+- The cab's wheels were part of its body, and v0.1 drew our own on top of them. They are now separate nodes that spin and steer.
+- **Logos:** the circled T on the doors looked like a real taxi authority's mark, so it is now a checkered FF. The garbled roof lettering is now TAXI. The body shape is still that of a late-1970s American saloon, with a generic hood ornament and blank plates.
+- Kite Bay keeps its own kite arrow and Florence has the wooden one. The other two belong to Las Vegas and Tokyo. Try any of them with `?arrow=wood`, `neon` or `tokyo`.
+- Any model that fails to load falls back: greybox cab, built-in arrow, plain gem.
+
+**Content colours.** `look.js` reads the optional `city.visual` and `passenger.look`. Each field falls back on its own if missing or not `#rrggbb`. A look without a `hat` means a bare head. Hat shape, haircut, clothes and bag come from the rider's id, so a rider always looks the same. Clothes no longer take the class colour; the ring, beam, marker and plate still do.
+
+**City.** All drawn without textures, except one canvas for lettering.
+
+- Buildings are still one draw call. The shader adds shop fronts on street sides, four window styles that reflect the sky, and shade at the foot of walls.
+- `street.js` adds cornices, roof kit, awnings, shop signs, blade signs, billboards, lamps, trees, palms, benches, hydrants and bins. None of it is solid: the cab drives through, as with thin street furniture in the PC version. Shop names are generic trades, and billboards use the map's own destinations.
+- Traffic signals now show what traffic already obeyed.
+- Streets have lane edges, stop lines, arrows, kerbs and paving.
+- Sky with clouds and sun, moving water, hills on the horizon.
+
+**Light.** `post.js` draws to a half-float target, adds bloom from what is brighter than white (signals, boost flames, glints) and applies the tone curve. Colours below 0.8 pass through unchanged, so rings match the HUD. If the frame rate drops below 45, bloom goes first, then resolution, then shadows. That check used to ignore frames over 0.2 s, so the slowest machines never got help; now it counts them.
+
+**Saved cab choice** moved to a new key (`ff-cab-3`), so everyone starts on the yellow cab once.
 
 ## v0.2.0 fare classes and groups
 
@@ -71,7 +135,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow`, `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `quality=fixed` (no automatic resolution drop).
+`?mode=shift|free` skips the title. `?map=florence|kitebay` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow`, `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
 
 `window.FARE` is the live `Game`.
 
@@ -85,9 +149,12 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 | `traffic.js`, `peds.js`, `shift.js` | Traffic and near misses, pedestrians, clocks and fares |
 | `bot.js` | Plays with the same inputs as a person. Title screen and headless checks |
 | `content.js`, `defaults.js` | Content gateway and the built-in fallback |
-| `game.js` | Screens, frame loop, events to pictures and sound |
+| `game.js` | Screens, map switching, frame loop, events to pictures and sound |
+| `mapCard.js` | The map pictures on the title screen |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
-| `cityView.js`, `actors.js`, `cabs.js`, `arrow.js`, `fx.js`, `camera.js`, `geo.js` | Drawing |
+| `cityView.js`, `street.js`, `desert.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `look.js` | Content colours with fallbacks. No Three.js |
+| `models.js` | Loads GLBs, as text or binary |
 | `input.js`, `hud.js`, `audio.js`, `style.css`, `money.js` | Controls, overlay, synthesised sound, dollar text |
 
 The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
@@ -123,11 +190,11 @@ Measured on flat ground: 0 to 100 km/h in 1.2 s, top 42 m/s (94 mph), 58 m/s (13
 
 ## Content
 
-The interface is `src/content/index.js`, described in `docs/CONTENT.md`. `content.js` checks for `city destinations pickups passengers traffic rules tiers`, `stunt settle license quote generateFares`, and runs `validateContent`. Anything missing or invalid switches to `defaults.js` as a whole, with a console warning, because fare maths and data belong together. The title screen then says "(built-in map)".
+The interface is `src/content/index.js`, described in `docs/CONTENT.md`. `content.js` checks each map for `city destinations pickups passengers traffic rules tiers`, `stunt settle license quote generateFares`, runs its `validateContent` and draws one set of fares. A map with anything missing or invalid is left out as a whole, with a console warning, because fare maths and data belong together. With no maps left, `defaults.js` plays. The title screen then says "(built-in map)".
 
 Optional fields the engine also reads from `city`:
 
-- `blocks[row][column]`: `tower mid low park plaza deck passage lot`. Otherwise picked from slope and distance to downtown.
+- `blocks[row][column]`: `tower mid low park plaza deck passage lot`, and in the desert also `homes farm`. Otherwise picked from slope and distance to downtown.
 - `spawn: { x, z, heading }`: heading 0 faces +z. Otherwise a gentle street leading to a short fare.
 - `seed`: changes the filler buildings.
 
@@ -135,9 +202,58 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 
 ## Swapping models
 
-- **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. Set `wheels: false` if it has its own. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
+- **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. `wheels`: `'own'` if it has nodes named `wheel-front-left`, `wheel-front-right`, `wheel-rear-left`, `wheel-rear-right`; `false` if they are part of the body; `true` to add ours. The first row is the default. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
-- **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` in `arrow.js` (`kite`, `chevron`). `asset` is a GLB path and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+- **To ship a new model:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
+- **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` (`kite`, `chevron`) or `MODELS` (`wood`, `neon`, `tokyo`) in `arrow.js`. `asset` is a GLB path or short name and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.4.0
+
+Node and headless Chromium with software GL, 2026-12-25, on the finished Florence content.
+
+- `node --test tests/*.test.mjs`: 58 of 58. New in `tests/maps.test.mjs`: broken and missing maps, themes, Kite Bay's layout unchanged, every Florence street planted at full gas and boost, streets and shortcuts clear of buildings, whole shifts on all three maps.
+- A whole bot shift through the browser's frame code on each map: Florence 65 s, one delivery, $120.88; Kite Bay 80 s, four deliveries, $570.21. Both reached the results, restarted and went back to the title. Only every 600th frame was drawn. No page errors.
+- 8 bot shifts per map in Node all ran to the end: Florence $239 to $609, Kite Bay $119 to $611.
+- Map choice by keyboard, mouse and URL, and remembered after a reload. Nine switches in a row left geometry, texture and shader counts steady. A switch took 0.6 to 0.9 s here.
+- Fallbacks in the browser: Florence invalid, Florence failing to draw, `florence.js` missing.
+- Pictures: `docs/fare-frenzy-v04-*.png`. They use the fallback font, and scenes are staged by placing the cab. `homes`, `courthouse`, `mission`, `edge` and `aerial` use a test camera.
+
+Cost of one street view at 1280 x 720. Software GL runs on the CPU, so use the times only to compare rows:
+
+| | Frame, software GL | Game code and driver calls | Draw calls | Triangles, with shadows |
+|---|---|---|---|---|
+| Kite Bay, v0.3.0 | 983 ms | 3.3 ms | 98 | 600,000 |
+| Kite Bay, v0.4.0 | 981 ms | 3.2 ms | 98 | 600,000 |
+| Florence, v0.4.0 | 1311 ms | 4.1 ms | 219 | 727,000 |
+
+Kite Bay costs what it did. Florence costs about a third more, mostly from many small plants and posts. Those too far away to make out are skipped (`far` in `street.js`), which saved about a quarter of the triangles.
+
+Not checked: the frame rate on a real GPU, phone or tablet; a person driving Florence; a real gamepad on the map row.
+
+## Checked for v0.3.0
+
+Node and headless Chromium with software GL, 2026-12-25.
+
+- `node --test tests/*.test.mjs`: 39 of 39. New in `tests/looks.test.mjs`: colour fallbacks, rider variety, shipped models valid and text-only, shop fronts. The drift test still passes against the v0.1.0 result.
+- A whole bot shift through the browser's frame code, 77 s: four deliveries, results, restart, back to title. The same with `content=builtin`: 80 s, four deliveries. No page errors. Only every 300th frame was drawn, to keep the run short.
+- A group of three dropped one by one and a group of four walking out, through the browser's frame code: the right riders get out each time.
+- All three PC arrows point at the target. With models missing or corrupt, the cab, arrow and marker each fall back with a console warning.
+- Astra's `city.visual` and `look` values had not landed when this was checked, so the pictures show the fallback colours. A made-up desert palette and one look for all riders, injected into the content, recoloured the map.
+- The automatic quality drop goes bloom, resolution, shadows.
+- Pictures: `docs/fare-frenzy-v03-*.png`. They use the fallback font, and scenes are staged by placing the cab.
+
+Cost of one street view at 1280 x 720, same place and seed. Software GL runs on the CPU, so use the times only to compare rows:
+
+| | v0.2.0 | v0.3.0 | v0.3.0, `bloom=0` |
+|---|---|---|---|
+| Frame, software GL | 312 ms | 1098 ms | 821 ms |
+| Of that, game code and driver calls | 2.7 ms | 3.7 ms | 3.8 ms |
+| Draw calls | 46 | 97 | 91 |
+| Triangles, with shadows | 295,000 | 599,000 | 599,000 |
+
+The heaviest driving view seen was 302 draw calls and 978,000 triangles. In software the picture costs about 3.5 times v0.2.0, nearly all of it per-pixel work, which is what a real graphics card is good at. How much of that shows on one is unknown.
+
+Not checked: the frame rate on a real GPU, phone or tablet; a person driving it; touch layouts, which did not change; loading time over a slow connection (about 1.4 MB of models).
 
 ## Checked for v0.2.0
 
@@ -192,4 +308,10 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - The three parties always wait at the same crossings, and a party's other members can also be waiting elsewhere as single fares.
 - Tips are cents ($0.25 to $1 before combos) beside $90+ fares, so stunts matter for boost more than money.
 - Traffic obeys lights but not turning priority, so cars sometimes pass through each other at crossings.
+- Riders vanish into the cab: its windows are painted on, as in the PC version.
+- A few hairline seams from the original texture remain on the cab's glass, visible up close.
+- Florence is Taylor's street plan snapped to a 200 m grid, not his exact roads: the engine only draws regular grids. His PC buildings are not used either; these are drawn in code.
+- Pitched roofs on homes and barns are only drawn. A cab that lands on one sinks to the flat top beneath.
+- The wooden arrow's tan is close to the sand and the orange fare class. The dark HUD card and STOP HERE help, but watch for it in a playtest.
+- The city is always sunny midday. Night maps will need lamp light and lit windows.
 - No music, voices, minigames or saved scores. No service worker yet.

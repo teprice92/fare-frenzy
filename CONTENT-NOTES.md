@@ -1,3 +1,13 @@
+# v0.4 map selection
+
+Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
+
+# v0.3 graphics handoff
+
+Kite Bay uses arrowThemes.kiteBay, coastal city.visual colors and 30 ID-stable passenger looks. The first five fictional destination names double as billboard copy. Generic shop text and the shared fare-marker remain engine-owned. Florence, Vegas and Tokyo presets select shipped arrows by style. See [visual content](docs/CONTENT.md#visual-content) for defaults and validation.
+
+Run tests/visuals.test.mjs for authoring errors, presets, roster variety and palette checks before lighting. The v0.2 gameplay contract continues below.
+
 # v0.2 engine handoff
 
 Import through the existing gateway. `generateFares(random)` now includes groups by default. Pass `{ groups: false }` as the second argument for a singles-only mode. Each batch keeps 30 pickup rings and six fares per tier.

@@ -1,10 +1,29 @@
-# Fare Frenzy v0.2 content
+# Fare Frenzy v0.4 content
+
+## Map selection
+
+Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
+
+Each entry has this shape.
+
+```js
+const {
+  id, city, grid, pickups, destinations, passengers, groups, traffic, rules, tiers,
+  roadDistance, quote, stunt, settle, license, validateContent, validateFare, generateFares
+} = maps.find(m => m.id === 'florence')
+validateContent()
+const batch = generateFares(Math.random, { groups: true })
+```
+
+Entry functions work when destructured. IDs of stops and riders are local to the selected bundle. Rebuild lookup tables when changing maps. The module-level `validateContent()` checks both entries and their group routes. An entry’s `validateContent()` checks that entry alone. For authoring, pass a city, riders and traffic to the module-level validator.
+
+## Legacy exports
 
 Use native ES modules. From src/main.js the complete public surface is
 
 ```js
 import {
-  city, grid, pickups, destinations, passengers, traffic, rules, tiers, groups,
+  maps, city, arrowThemes, grid, pickups, destinations, passengers, traffic, rules, tiers, groups,
   roadDistance, quote, stunt, settle, license,
   validateContent, validateFare, generateFares
 } from './content/index.js'
@@ -36,15 +55,45 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 - Group fares add groupName. Use stops.length for size and stops.length minus the current zero-based stop index for aboard. Start all riders together. On each intermediate drop, advance the index and update rider, destination and guidance. Keep the same timer and combo. Award no money or seconds until the final stop. Timeout even on the last leg loses the whole fare.
 - validateContent(map = city, riders = passengers, cars = traffic) checks authoring constraints. validateFare(fare) checks references against shipped data and recomputes the quote. Both return true or throw. Generation runs both automatically.
 
+## Authoring Florence
+
+Edit src/content/florence.js. The 10 × 10 grid is a playable adaptation of Taylor’s irregular street network. The conversion is baked into the module. No JSON fetch is needed in play. In assets/pc-import/data/florence_layout.json, map horizontal X and Y to column and row via `4.5 * (1 + coordinate / half)`, with half = 60000. Use 200 m blocks and a shallow rise toward the outskirts.
+
+Snap the eleven destinations.json Florence rows in order, then the layout clocktower, to the nearest unoccupied even crossing by Euclidean distance. Farm and park patches inspire additional stops. Fictional infill keeps all five tiers reachable. Snap the layout spots to the nearest odd crossings and coalesce duplicates for 36 pickups. Keep the source order of the first twelve destinations for the projection test. Civic landmarks retain geographic names and businesses use fictional copy.
+
+Florence reuses the roster with local line overrides. Florence Press, Mission Double Act and Desert Relay follow the corresponding Kite Bay party definitions in source order, preserving rider order and distances. Use the same grid, ramp and shortcut conventions below.
+
 ## Authoring Kite Bay
 
-Edit src/content/city.js. city contains name, arrow, grid, pickups, destinations, ramps and shortcuts. grid, pickups and destinations are also named exports. Each x/z intersection connects to its immediate neighbors in both directions. Each axis starts at grid.origin and advances by grid.spacing per index. The two height array lengths define the counts (9 by 9). Add columnHeights[c] and rowHeights[r] for y. Interpolate between nodes, keeping stop pads level inside intersections. Streets are grid.width across with grid.lanes total lanes. Leave room beyond the outside centerlines for full stop zones.
+Edit src/content/city.js. city contains name, arrow, optional visual, grid, pickups, destinations, ramps and shortcuts. grid, pickups and destinations are also named exports. Each x/z intersection connects to its immediate neighbors in both directions. Each axis starts at grid.origin and advances by grid.spacing per index. The two height array lengths define the counts (9 by 9). Add columnHeights[c] and rowHeights[r] for y. Interpolate between nodes, keeping stop pads level inside intersections. Streets are grid.width across with grid.lanes total lanes. Leave room beyond the outside centerlines for full stop zones.
 
 Use two-digit column/row addresses from northwest, east +x, south +z, up +y. Add a unique [address, name] destination or a space-separated pickup address. IDs use poi- or stop- plus address. Both records include x,y,z. Destinations add name and radius. Reserve intersections for one use. Keeping pickups on odd c+r and destinations on even c+r preserves the current distance mix. roadDistance(a,b) returns horizontal Manhattan meters, exact for these grid nodes. Replace this helper if streets become disconnected or one-way.
 
-Ramp x,y,z marks the start. Extend along unit (dx,dz) for length, rising by rise above local road level over width. Leave the next block clear for landing. Keep shortcut corridors of the given width open between from and to, interpolating height. These optional diagonals save time without changing quotes. city.arrow carries style, CSS color and nullable asset path for a future custom graphic.
+Ramp x,y,z marks the start. Extend along unit (dx,dz) for length, rising by rise above local road level over width. Leave the next block clear for landing. Keep shortcut corridors of the given width open between from and to, interpolating height. These optional diagonals save time without changing quotes.
 
 For traffic, target carsPerRoadKm times active centerline kilometers capped by maxCars. Spawn on lanes between spawnMin and spawnMax meters from the taxi, clear of junction centers by intersectionClearance and other cars by minGap. Recycle beyond despawn. Choose speeds between speedMin and speedMax. Engine owns lane following, avoidance and spawning.
+
+## Visual content
+
+All colors are strings in six-digit `#RRGGBB` format, case insensitive, without alpha. The following objects and each of their keys are optional. Omit unused keys. `validateContent` rejects null, unknown keys, invalid colors and empty or mixed-validity palettes. Renderer fallbacks apply when data reaches the engine without authoring validation.
+
+- `city.visual = { sky, fog, sun, road, sidewalk, accent, buildingPalette, signPalette }`. The first six values are colors. Both palettes are nonempty arrays of colors. `visualOf` uses the corresponding engine VISUAL default for missing or invalid colors. It filters each palette independently and uses its default if no valid entries remain.
+- `passenger.look = { coat, skin, hair, hat }`. Append this object after timeout in a passenger row. Each value is a color. `lookOf` fills missing or invalid coat, skin and hair from the rider ID. Without a look the ID also determines hat presence and color. With a look, an absent or invalid hat means bareheaded. Shapes, legs and accessories remain ID-derived.
+
+Keep sign backgrounds dark for white lettering. The first five destination names also supply fictional billboard copy on each map. Use short fictional names with the final word on its own line. The engine supplies generic storefront labels and three slogans. There is no separate sign-name field.
+
+### Guidance
+
+Set `city.arrow` to an entry from `arrowThemes`. Each has a nonblank style string, hex color for guidance and an asset of null for style selection or a nonblank model identifier or URL for an override.
+
+| Preset | Style | Shipped model |
+|---|---|---|
+| kiteBay | kite | Built-in kite |
+| florence | wood | arrow-wood |
+| vegas | neon | arrow-neon |
+| tokyo | tokyo | arrow-tokyo |
+
+Florence and Kite Bay are playable. The engine resolves shipped IDs to `assets/models/<id>.glb.b64.txt`. The built-in style or default chevron stays visible while loading or on failure. All maps share the engine-loaded `fare-marker` with a plain geometry fallback. No marker path is needed in content.
 
 ## Riders and balance
 

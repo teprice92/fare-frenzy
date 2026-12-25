@@ -1,6 +1,6 @@
 // The destination arrow. Its look comes from the map: content `city.arrow = { style, color, asset }`.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models.js';
 
 const plate = (pts, depth, color) => {
   const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -25,7 +25,12 @@ function rim(geometry) {
   m.scale.set(...k); m.position.set(c.x * (1 - k[0]), c.y * (1 - k[1]) - 0.12, c.z * (1 - k[2])); m.renderOrder = 20; m.frustumCulled = false; return m;
 }
 const INK = new THREE.MeshBasicMaterial({ color: '#16181f', transparent: true, depthWrite: false, fog: false });
+/** Styles that are models from the PC version, one per city there: Florence, Las Vegas, Tokyo. */
+export const MODELS = { wood: 'arrow-wood', neon: 'arrow-neon', tokyo: 'arrow-tokyo' };
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
+
+/** Vertex-coloured arrows are lit signs: part of their own colour shines whatever the sun does. */
+const glowOwn = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .45;'); }; };
 
 export class Arrow {
   constructor(conf = {}) {
@@ -34,7 +39,7 @@ export class Arrow {
     const first = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }));
     first.renderOrder = 19; first.frustumCulled = false; first.onBeforeRender = (r) => r.clearDepth(); this.group.add(first);
     this.use((STYLES[conf.style] || STYLES.chevron)(conf.color || '#ffd21f'));
-    if (conf.asset) this.load(conf);
+    const asset = conf.asset || MODELS[conf.style]; if (asset) this.load({ ...conf, asset });
   }
   use(model) {
     this.spin.clear(); this.spin.add(model); this.tail = model.tail;
@@ -46,12 +51,13 @@ export class Arrow {
   }
   async load({ asset, front = 'x', color }) {
     try {
-      const { scene } = await new GLTFLoader().loadAsync(asset), g = new THREE.Group(), b = new THREE.Box3().setFromObject(scene), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+      const scene = await loadModel(asset); if (this.gone) return; const g = new THREE.Group(), b = new THREE.Box3().setFromObject(scene), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
       scene.position.sub(c); g.add(scene); g.rotation.y = TURN[front] ?? 0; const k = 2.2 / Math.max(size.x, size.z); g.scale.setScalar(k);
-      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#333333' : color, emissiveIntensity: 0.4 }); } });
+      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#000000' : color, emissiveIntensity: 0.4 }); if (vc) glowOwn(o.material); } });
       const w = new THREE.Group(); w.add(g); this.use(w);
     } catch (e) { console.warn(`[fare-frenzy] arrow model not loaded, using the built-in one: ${e.message}`); }
   }
+  dispose() { this.gone = true; this.group.traverse((o) => o.geometry?.dispose()); }
   /** Floats high in view, clear of the road, turned towards the target in the world. */
   update(camera, car, target, dt, time) {
     // Inside the zone a bearing means nothing and would only spin: the HUD says STOP HERE instead.

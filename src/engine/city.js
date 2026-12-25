@@ -1,4 +1,5 @@
 // The drivable world as pure data: ground height, solid boxes, ramps, kerbs and the road graph. No Three.js.
+import { landmarkOf, themeOf, THEMES } from './look.js';
 import { clamp, lerp, rng } from './util.js';
 
 const CELL = 40;
@@ -17,10 +18,11 @@ export class City {
     this.def = def; Object.assign(this, layout(def.grid)); this.lanes = def.grid.lanes ?? 4;
     const m = 40, last = (l) => l[l.length - 1];
     this.bounds = { x0: this.X[0].at - this.X[0].width / 2 - m, x1: last(this.X).at + last(this.X).width / 2 + m, z0: this.Z[0].at - this.Z[0].width / 2 - m, z1: last(this.Z).at + last(this.Z).width / 2 + m };
+    this.theme = themeOf(def); this.heights = THEMES[this.theme].heights;
     this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
     this.shortcuts = def.shortcuts || [];
     this.rand = rng(def.seed ?? 1977);
-    this.buildGraph();
+    this.buildGraph(); this.landmarks = this.theme === 'desert' ? this.placeLandmarks(def.destinations || []) : [];
     for (const r of def.ramps || []) this.roadRamp(r);
     for (let j = 0; j < this.Z.length - 1; j++) for (let i = 0; i < this.X.length - 1; i++) this.block(i, j);
   }
@@ -128,6 +130,12 @@ export class City {
     return 1;
   }
 
+  /** Which sides of a box stand on a sidewalk: [west, east, north, south], 1 or 0. For drawing shop fronts only. */
+  faces(o) {
+    const on = (v, side, roads) => (o.kind === 'building' && !o.floating && !this.boxes.some((b) => b !== o && b.x0 < o.x0 && b.x1 > o.x1 && b.z0 < o.z0 && b.z1 > o.z1) && roads.some((r) => Math.abs(r.at + side * (r.width / 2 + WALK) - v) < 0.6) ? 1 : 0);
+    return [on(o.x0, 1, this.X), on(o.x1, -1, this.X), on(o.z0, 1, this.Z), on(o.z1, -1, this.Z)];
+  }
+
   // ---- block fill ----
   blockRect(i, j) {
     return { x0: this.X[i].at + this.X[i].width / 2, x1: this.X[i + 1].at - this.X[i + 1].width / 2, z0: this.Z[j].at + this.Z[j].width / 2, z1: this.Z[j + 1].at - this.Z[j + 1].width / 2 };
@@ -135,6 +143,7 @@ export class City {
   /** Block use, from content `city.blocks[row][column]` if given, else picked from the slope and the distance to downtown. */
   blockKind(i, j) {
     const set = this.def.blocks?.[j]?.[i]; if (set) return set;
+    if (this.theme === 'desert') return this.desertKind(i, j);
     const R = this.rand, c = [this.H[j][i], this.H[j][i + 1], this.H[j + 1][i], this.H[j + 1][i + 1]], drop = Math.max(...c) - Math.min(...c);
     const b = this.blockRect(i, j), cut = this.blocksShortcut(b.x0, b.x1, b.z0, b.z1), r = R();
     if (cut) return 'mid';
@@ -151,7 +160,9 @@ export class City {
     const x0 = b.x0 + WALK, x1 = b.x1 - WALK, z0 = b.z0 + WALK, z1 = b.z1 - WALK, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
     const tree = (x, z) => this.trees.push({ x, z, s: R.range(0.9, 1.5) });
     (this.kinds ||= []).push({ i, j, kind });
-    const tall = { tower: [38, 95], mid: [14, 34], low: [6, 13] }[kind];
+    const tall = this.heights[kind];
+    for (const l of this.landmarks) if (l.i === i && l.j === j) this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark');
+    if (this.theme === 'desert' && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
     if (tall) {                                           // lots with drivable alleys between
       const n = kind === 'tower' ? 3 : 4, gap = 9, lw = (w - gap * (n - 1)) / n, ld = (d - gap * (n - 1)) / n;
       for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
@@ -178,9 +189,60 @@ export class City {
       this.addBox(x0, x1, z0, mz - 9, 13, 'building', 0.9); this.addBox(x0, x1, mz + 9, z1, 13, 'building', 0.9);
       for (const f of [0.25, 0.75]) this.addBox(x0 + w * f - 10, x0 + w * f + 10, mz - 9, mz + 9, 13, 'bridge', 0.5, 7);
     } else if (kind === 'lot') {
-      for (let k = 1; k < Math.floor(w / 5) - 1; k++) for (const s of [-0.36, -0.12, 0.12, 0.36]) if (R() < 0.6) this.parked.push({ x: x0 + 2 + k * 5, z: mz + s * d, yaw: s > 0 ? 0 : Math.PI });
+      for (let k = 1; k < Math.floor(w / 5) - 1; k++) for (const s of [-0.36, -0.12, 0.12, 0.36]) if (R() < (this.theme === 'desert' ? 0.2 : 0.6)) this.parked.push({ x: x0 + 2 + k * 5, z: mz + s * d, yaw: s > 0 ? 0 : Math.PI });
       this.addBox(x0, x0 + 12, z0, z0 + 12, 6, 'building', R());
     }
+  }
+
+  // ---- desert blocks: low, open in the middle, homes and fields further out ----
+  /** The corner of a block beside each destination that has a landmark. Kept clear of everything else. */
+  placeLandmarks(destinations) {
+    const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4] };
+    for (const d of destinations) {
+      const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node) continue;
+      const sx = node.i === this.X.length - 1 ? -1 : 1, sz = node.j === 0 ? 1 : -1, [w, l, h] = S[kind], a = d.x + sx * (o + 3), b = d.z + sz * (o + 3);
+      const r = { kind, i: node.i - (sx < 0 ? 1 : 0), j: node.j - (sz < 0 ? 1 : 0), x0: Math.min(a, a + sx * w), x1: Math.max(a, a + sx * w), z0: Math.min(b, b + sz * l), z1: Math.max(b, b + sz * l), sx, sz, h };
+      if (!this.blocksShortcut(r.x0, r.x1, r.z0, r.z1)) out.push(r);
+    }
+    return out;
+  }
+  desertKind(i, j) {
+    const R = this.rand, r = R(), nx = this.X.length - 1, nz = this.Z.length - 1, d = Math.hypot((i + 0.5) / nx - 0.5, (j + 0.5) / nz - 0.5), b = this.blockRect(i, j), H = this.H, c = [H[j][i], H[j][i + 1], H[j + 1][i], H[j + 1][i + 1]];
+    if (this.blocksShortcut(b.x0, b.x1, b.z0, b.z1) || this.landmarks.some((l) => l.i === i && l.j === j)) return d < 0.36 ? (r < 0.5 ? 'mid' : 'low') : r < 0.35 ? 'low' : 'homes';
+    if (r < 0.09 && Math.max(...c) - Math.min(...c) <= 9) return 'deck';
+    if (d < 0.2) return r < 0.2 ? 'plaza' : r < 0.6 ? 'tower' : 'mid';
+    if (d < 0.36) return r < 0.2 ? 'park' : r < 0.28 ? 'lot' : r < 0.6 ? 'mid' : 'low';
+    return r < 0.22 ? 'park' : r < 0.34 ? 'low' : r < 0.55 ? 'farm' : 'homes';
+  }
+  /** @returns true if it filled the block */
+  desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree) {
+    const free = (a, b, c, e, gap = 4) => !this.blocksShortcut(a, b, c, e) && !this.landmarks.some((l) => a < l.x1 + gap && b > l.x0 - gap && c < l.z1 + gap && e > l.z0 - gap);
+    if (this.heights[kind]) {                             // shops round the edge, alleys between them, an open yard behind
+      const n = kind === 'tower' ? 5 : 6, gap = 9, lw = (w - gap * (n - 1)) / n, ld = (d - gap * (n - 1)) / n;
+      for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
+        const h = R.range(...this.heights[kind]), tone = R(), edge = a === 0 || c === 0 || a === n - 1 || c === n - 1, bx = x0 + a * (lw + gap), bz = z0 + c * (ld + gap);
+        if (edge && free(bx, bx + lw, bz, bz + ld)) this.addBox(bx, bx + lw, bz, bz + ld, h, 'building', tone); else if (!edge && free(bx, bx + lw, bz, bz + ld)) { if (tone < 0.75) tree(bx + lw * tone, bz + ld * (0.2 + tone * 0.8)); if (tone > 0.45) tree(bx + lw * (1.2 - tone), bz + ld * (1.3 - tone)); }
+      }
+      return true;
+    }
+    if (kind === 'homes') {                               // set back from the street, a yard each
+      const n = 5, s = w / n, t = d / n;
+      for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
+        const hw = R.range(6, 8), hd = R.range(4.5, 6), tone = R(), turn = R() < 0.5, [p, q] = turn ? [hd, hw] : [hw, hd], cx = x0 + (a + 0.5) * s + R.range(-2, 2), cz = z0 + (c + 0.5) * t + R.range(-2, 2), yard = R();
+        if ((a === 2 && c === 2) || !free(cx - p, cx + p, cz - q, cz + q)) continue;
+        this.addBox(cx - p, cx + p, cz - q, cz + q, 3.3, 'home', tone); if (yard < 0.5) tree(cx + p + 3.5, cz + q + 3); if (yard > 0.92) this.parked.push({ x: cx - p - 3, z: cz, yaw: yard > 0.96 ? 0 : Math.PI });
+      }
+      return true;
+    }
+    if (kind === 'farm') {                                // open rows to drive across, and a barn
+      const bx = R() < 0.5 ? x0 + 26 : x1 - 26, bz = R() < 0.5 ? z0 + 24 : z1 - 24, tone = R(); if (free(bx - 8, bx + 8, bz - 11, bz + 11)) this.addBox(bx - 8, bx + 8, bz - 11, bz + 11, 6.5, 'barn', tone);
+      return true;
+    }
+    if (kind === 'park') {                                // left as it was found
+      for (let k = 0; k < 34; k++) { const x = R.range(x0, x1), z = R.range(z0, z1); if ((Math.abs(x - mx) > 11 || Math.abs(z - mz) > 11) && free(x - 1, x + 1, z - 1, z + 1)) tree(x, z); }
+      this.addRamp({ x: mx, z: mz, dir: R.pick(['n', 's', 'e', 'w']), width: 10, length: 14, height: 3 }); return true;
+    }
+    return false;
   }
 
   // ---- roads ----

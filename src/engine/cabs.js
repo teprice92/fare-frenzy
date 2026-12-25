@@ -1,12 +1,13 @@
 // Cab models. The simulation never looks in here, so any model can be swapped in without touching the handling.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { box, merge } from './geo.js';
+import { loadModel } from './models.js';
 
-/** Add a row to offer another cab. `front` is the model axis the bonnet points along. `wheels: false` if the model has its own. */
+/** The first row is the default. Add a row to offer another cab. `front` is the model axis the bonnet points along.
+ *  `wheels`: 'own' if the model has nodes named wheel-front-left and so on (they spin and steer), false if its wheels are part of the body, true to add ours. */
 export const CABS = [
+  { id: 'yellow', name: 'Yellow Cab', url: 'cab-yellow', front: '-x', length: 4.7, wheels: 'own' },
   { id: 'greybox', name: 'Greybox' },
-  { id: 'yellow', name: 'Yellow Cab', url: 'assets/pc-import/cabs/SM_Cab_Yellow.glb', front: '-x', length: 4.7 },
 ];
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
@@ -30,15 +31,24 @@ export function greyboxCab() {
   return { group, body, wheels: wheelsFor(group), tail: -2.35 };
 }
 
+const OWN = ['wheel-front-left', 'wheel-front-right', 'wheel-rear-left', 'wheel-rear-right'];
 /** Fit any GLB: turned to face +z, scaled to `length`, centred, standing on its wheels. */
 export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, clearance }) {
-  const { scene } = await new GLTFLoader().loadAsync(url);
+  const scene = await loadModel(url), own = wheels === 'own';
   const group = new THREE.Group(), body = new THREE.Group(), turn = new THREE.Group(); group.add(body); body.add(turn); turn.add(scene); turn.rotation.y = TURN[front] ?? 0; turn.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(turn), k = length / (b.max.z - b.min.z); turn.scale.setScalar(k); turn.updateMatrixWorld(true);
-  b.setFromObject(turn); const c = b.getCenter(new THREE.Vector3()); turn.position.set(-c.x, -b.min.y + (clearance ?? (wheels ? 0.14 : 0)), -c.z);
-  scene.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  const width = b.max.x - b.min.x;
-  return { group, body, wheels: wheels ? wheelsFor(group, { track: width / 2 - 0.24, ...(typeof wheels === 'object' ? wheels : {}) }) : [], tail: -length / 2 };
+  b.setFromObject(turn); const c = b.getCenter(new THREE.Vector3()); turn.position.set(-c.x, -b.min.y + (clearance ?? (wheels === true ? 0.14 : 0)), -c.z); turn.updateMatrixWorld(true);
+  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material.isMeshStandardMaterial) { o.material.envMapIntensity = 0.55; if (o.material.map) o.material.map.anisotropy = 8; } } });
+  const width = b.max.x - b.min.x, base = { group, body, tail: -length / 2 };
+  if (!own) return { ...base, wheels: wheels ? wheelsFor(group, { track: width / 2 - 0.24, ...(typeof wheels === 'object' ? wheels : {}) }) : [] };
+  const hubs = OWN.map((name) => {
+    const w = scene.getObjectByName(name); if (!w) throw new Error(`no node ${name}`);
+    const hub = new THREE.Group(), spin = new THREE.Group(), at = w.getWorldPosition(new THREE.Vector3());
+    hub.radius = at.y; hub.position.copy(at); hub.add(spin); hub.spin = spin; group.add(hub); group.updateMatrixWorld(true); spin.attach(w); return hub;
+  });
+  // The model is hollow where its wheels were. A dark floor closes it off.
+  const floor = new THREE.Mesh(merge([box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); body.add(floor);
+  return { ...base, wheels: hubs };
 }
 export async function makeCab(def) {
   if (!def?.url) return greyboxCab();

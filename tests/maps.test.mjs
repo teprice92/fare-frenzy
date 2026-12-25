@@ -1,0 +1,73 @@
+// v0.4: several maps through one gateway, each on its own; Florence drivable end to end; Kite Bay exactly as it was.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import * as real from '../src/content/index.js'
+import { BUILT_IN, findMap, loadContent, loadMaps } from '../src/engine/content.js'
+import { Bot } from '../src/engine/bot.js'
+import { Car } from '../src/engine/car.js'
+import { City } from '../src/engine/city.js'
+import { landmarkOf, themeOf } from '../src/engine/look.js'
+import { mapCard } from '../src/engine/mapCard.js'
+import { DT, IDLE, Sim } from '../src/engine/sim.js'
+
+const maps = await loadMaps(), florence = findMap(maps, 'florence'), bay = findMap(maps, 'kiteBay')
+const quiet = async (f) => { const warn = console.warn, said = []; console.warn = (m) => said.push(m); try { return [await f(), said] } finally { console.warn = warn } }
+
+test('both maps load, Florence first; any spelling of an id finds its map', async () => {
+  assert.deepEqual(maps.map((m) => m.id), ['florence', 'kiteBay']); assert.ok(maps.every((m) => !m.builtIn))
+  assert.equal(findMap(maps, 'KITE-bay'), bay); assert.equal(findMap(maps, 'atlantis'), null); assert.equal(findMap(maps, ''), null); assert.equal(findMap(maps, undefined), null)
+  assert.equal((await loadContent()).id, 'kiteBay'); assert.equal((await loadContent(undefined, 'florence')).city.name, 'Florence')
+})
+
+test('a missing or broken map is left out and the others still play', async () => {
+  const good = real.maps.find((m) => m.id === 'kiteBay'), flo = real.maps.find((m) => m.id === 'florence')
+  for (const bad of [null, {}, { ...flo, passengers: undefined }, { ...flo, id: '' }, { ...flo, id: 'KITEBAY' }, { ...flo, quote: 3 }, { ...flo, validateContent() { throw new Error('bad street') } }, { ...flo, generateFares() { throw new Error('no fares') } }]) {
+    const [got, said] = await quiet(() => loadMaps(async () => ({ ...real, maps: [good, bad] })))
+    assert.deepEqual(got.map((m) => m.id), ['kiteBay']); assert.equal(said.length, 1); assert.match(said[0], /left out/)
+  }
+})
+
+test('without usable maps: a single-map module, then the built-in set', async () => {
+  for (const list of [undefined, [], [{}]]) { const [got] = await quiet(() => loadMaps(async () => ({ ...real, maps: list }))); assert.deepEqual(got.map((m) => m.id), ['kiteBay']) }
+  for (const load of [async () => { throw new Error('404') }, async () => ({}), async () => ({ ...real, maps: undefined, city: undefined })]) { const [got, said] = await quiet(() => loadMaps(load)); assert.deepEqual(got, [BUILT_IN]); assert.ok(said.length) }
+  const [got, said] = await quiet(() => loadMaps(null)); assert.deepEqual(got, [BUILT_IN]); assert.equal(said.length, 0)
+})
+
+test('dressing follows city.visual: by name, else by the haze', () => {
+  assert.equal(themeOf(florence.city), 'desert'); assert.equal(themeOf(bay.city), 'coast'); assert.equal(themeOf(BUILT_IN.city), 'coast'); assert.equal(themeOf(undefined), 'coast')
+  assert.equal(themeOf({ visual: { fog: '#cee9f2', theme: 'desert' } }), 'desert'); assert.equal(themeOf({ visual: { fog: '#f5d6b5', theme: 'coast' } }), 'coast')
+  assert.equal(themeOf({ visual: { fog: '#f5d6b5', theme: 'constructor' } }), 'desert'); assert.equal(themeOf({ visual: { fog: 'sand' } }), 'coast')
+  assert.equal(landmarkOf({ name: 'Water Tower' }), 'water'); assert.equal(landmarkOf({ name: 'Lost Boot Museum' }), null); assert.equal(landmarkOf({ name: 'Anything', landmark: 'mission' }), 'mission')
+  for (const m of [...maps, BUILT_IN]) assert.doesNotMatch(mapCard(m), /undefined|NaN/)
+})
+
+test('Kite Bay is laid out exactly as in v0.3.0', () => {
+  const c = new City(bay.city)
+  assert.equal(createHash('sha1').update(JSON.stringify([c.boxes, c.ramps, c.trees, c.parked])).digest('hex'), '1dd3e29715ea9da5202d1848a436b1f9785ec33e')
+})
+
+const city = new City(florence.city)
+test('Florence: planted on every street at full gas and full boost', () => {
+  for (const boost of [false, true]) for (const roads of [city.X, city.Z]) for (const road of roads) for (const d of [1, -1]) {
+    const alongZ = roads === city.X, start = (city.X[0].at + 10) * d
+    const car = new Car({ x: alongZ ? road.at + 8 : start, z: alongZ ? start : road.at + 8, heading: alongZ ? (d > 0 ? 0 : Math.PI) : d * Math.PI / 2 }, city); let top = 0
+    for (let i = 0; i < 3000 && Math.abs(alongZ ? car.z : car.x) < -city.X[0].at - 5; i++) { car.boost = 1; car.step({ ...IDLE, throttle: 1, boost }, DT); top = Math.max(top, car.speed); assert.ok(car.grounded, `left the road at ${Math.round(car.x)},${Math.round(car.z)}`) }
+    assert.ok(top > (boost ? 57 : 41.5), `only reached ${top}`)
+  }
+})
+
+test('Florence: streets, stops, shortcuts and landmarks are clear of buildings', () => {
+  const half = city.X[0].width / 2, hits = (a, b, c, d, skip) => city.boxes.filter((o) => o !== skip && a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
+  const B = city.bounds; for (const r of city.X) assert.equal(hits(r.at - half, r.at + half, B.z0, B.z1).length, 0); for (const r of city.Z) assert.equal(hits(B.x0, B.x1, r.at - half, r.at + half).length, 0)
+  assert.ok(city.boxes.every((o) => !city.blocksShortcut(o.x0, o.x1, o.z0, o.z1)))
+  const kinds = new Set(city.landmarks.map((l) => l.kind)); for (const k of ['court', 'water', 'mission', 'windmill', 'diner']) assert.ok(kinds.has(k), k)
+  const solid = city.boxes.filter((o) => o.kind === 'landmark'); assert.equal(solid.length, city.landmarks.length); for (const o of solid) assert.equal(hits(o.x0, o.x1, o.z0, o.z1, o).length, 0)
+  assert.ok(Math.max(...city.boxes.filter((o) => o.kind === 'building').map((o) => o.y1 - o.y0)) < 45, 'a low-rise town')
+})
+
+for (const m of [...maps, BUILT_IN]) test(`a whole shift runs to the end: ${m.id}`, () => {
+  const world = new City(m.city); let delivered = 0
+  for (const seed of [2, 5]) { const sim = new Sim(m, { seed, city: world }), bot = new Bot(sim); for (let i = 0; i < 60 * 300 && !sim.shift.over; i++) sim.step(bot.read()); assert.ok(sim.shift.over); delivered += sim.shift.delivered }
+  assert.ok(delivered > 0)
+})

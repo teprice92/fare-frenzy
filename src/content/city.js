@@ -30,9 +30,24 @@ export const pickups = ('10 30 50 70 01 21 41 61 81 12 32 52 72 03 23 43 63 83 1
   '05 25 45 65 85 16 36 56 76 07 27 47 67 87 18 38 58 78')
   .split(' ').map(address => ({ id: 'stop-' + address, ...point(address) }))
 
+// Null assets let the engine select the model by style.
+export const arrowThemes = {
+  florence: { style: 'wood', color: '#e6a05d', asset: null },
+  vegas: { style: 'neon', color: '#ff68cc', asset: null },
+  tokyo: { style: 'tokyo', color: '#65dbff', asset: null },
+  kiteBay: { style: 'kite', color: '#32ff92', asset: null }
+}
+
 export const city = {
   name: 'Kite Bay', grid, pickups, destinations,
-  arrow: { style: 'kite', color: '#32ff92', asset: null },
+  arrow: arrowThemes.kiteBay,
+  visual: {
+    sky: '#329de2', fog: '#cee9f2', sun: '#fff1d5',
+    road: '#2c394b', sidewalk: '#d6cebc', accent: '#eb609c',
+    buildingPalette: ['#f0d4bd', '#a2cbd2', '#e9e1d3', '#bac6df', '#e6b8ac',
+      '#a6cfc5', '#d7c6dc', '#f2dfbc', '#abc0ce', '#d5e5e4'],
+    signPalette: ['#205083', '#096969', '#953862', '#574286', '#963f36', '#29576a']
+  },
   ramps: [
     { ...point('51'), dx: 0, dz: 1, length: 24, width: 10, rise: 5 },
     { ...point('54'), dx: 1, dz: 0, length: 20, width: 10, rise: 4 }

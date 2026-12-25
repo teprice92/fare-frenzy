@@ -9,7 +9,7 @@ export class Fx {
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('tint', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.s, 1));
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 } },
       vertexShader: 'attribute vec4 tint; attribute float size; uniform float h; varying vec4 v; void main() { v = tint; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = min(size * h / max(1., -p.z), h * .3); }',
-      fragmentShader: 'varying vec4 v; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(v.rgb, v.a * smoothstep(.5, .25, d)); }' }));
+      fragmentShader: 'varying vec4 v; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(v.rgb * v.rgb, v.a * smoothstep(.5, .25, d));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     this.points.frustumCulled = false; scene.add(this.points);
     this.skid = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#15161a', transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), SKIDS);
     this.skid.frustumCulled = false; this.skid.count = 0; this.k = 0; this.last = [null, null]; scene.add(this.skid);
@@ -24,6 +24,8 @@ export class Fx {
     if (l) { const d = Math.hypot(p.x - l.x, p.z - l.z); if (d < 0.5) return; if (d < 4) { const o = MARK; o.position.set((p.x + l.x) / 2, (p.y + l.y) / 2 + 0.05, (p.z + l.z) / 2); o.rotation.set(-Math.atan2(p.y - l.y, d), Math.atan2(p.x - l.x, p.z - l.z), 0, 'YXZ'); o.scale.set(1, 1, d * 1.05); o.updateMatrix(); this.skid.setMatrixAt(this.k, o.matrix); this.k = (this.k + 1) % SKIDS; this.skid.count = Math.max(this.skid.count, this.k); this.skid.instanceMatrix.needsUpdate = true; } }
     this.last[i] = { ...p };
   }
+  /** A new map: nothing left over from the old streets. */
+  clear() { this.skid.count = this.k = 0; this.last = [null, null]; for (const o of this.live) o.t = 1; }
   update(dt, rush, height) {
     this.live.forEach((o, i) => {
       if (o.t < 1) { o.t += dt / o.life; o.vy -= o.fall * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; }

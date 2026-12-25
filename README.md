@@ -2,9 +2,11 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.2.0**, a driveable greybox with fare classes and group fares. Handling comes first, graphics later.
+**Version 0.4.0**: a second city. Florence, a desert town with cacti, porches and a wooden arrow, joins Kite Bay.
 
-![Drifting through Kite Bay](docs/fare-frenzy-v02-drift-tips.png)
+![Choosing a map](docs/fare-frenzy-v04-title.png)
+
+![Drifting in Florence](docs/fare-frenzy-v04-florence-drift.png)
 
 ## Play
 
@@ -15,6 +17,7 @@ Then open http://localhost:8000.
 - **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
+- **MAP:** Florence or Kite Bay. Click a picture, or use left and right.
 - **CAB:** choose the cab model with left and right.
 
 ## Controls
