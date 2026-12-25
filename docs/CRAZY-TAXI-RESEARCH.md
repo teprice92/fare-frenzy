@@ -1,0 +1,121 @@
+# Crazy Taxi Research for Fare Frenzy
+
+> **TAYLOR'S HARD RULE (Dec 24, 2026): NO flick/shifter system.** Taylor hates the Crazy Taxi 3 flick system for extra boost (Drive/Reverse flicks for Crazy Dash, Limit Cut, etc.). Do NOT implement flick-based maneuvers in Fare Frenzy. Use modern mechanics instead: natural drifting (steering + brake at speed) and/or a dedicated boost/drift button. No weird button-click sequences. Everything below documents the flick system only as reference — it is explicitly rejected for this game.
+
+*Read 2026-12-24 via web index (not live gameplay). Confidence: high on mechanics documented in manuals/reviews; low/uncertain on exact numeric formulas, flagged in §8. No Sega assets should be reused — this is mechanics research only.*
+
+## Summary
+Crazy Taxi (Hitmaker/Sega, arcade Feb 1999, Dreamcast 2000) is a score-attack arcade driver: pick up color-coded passengers, follow a big destination arrow, stop in a green zone before both the main clock and the passenger's own timer expire, and earn base fare + stunt tips + a time-remaining bonus fare. Fast deliveries add seconds to the main clock under Arcade/Normal Rules, so skill literally buys play time. Sequels barely changed the formula: Crazy Taxi 2 (2001, New York) added group fares and the Crazy Hop; Crazy Taxi 3: High Roller (2002 Xbox) added a Las Vegas night map and remixed old maps; Fare Wars (2007 PSP) compiled 1+2 and added multiplayer. The fun is momentum, near-miss risk, route mastery, and a punk soundtrack/announcer — not realism, story, or damage.
+
+## Findings
+
+### 1. Core game loop
+- **Loop:** Cruise → stop inside a waiting passenger's colored ring (clock keeps running while they board) → destination photo/name + distance in meters + green direction arrow + customer timer appear → drive recklessly → brake to a full stop inside the green-walled destination zone → passenger pays, rating/time bonus awarded → immediately hunt the next fare. If the customer timer hits zero they jump out unpaid; if the main clock hits zero the run ends and you are licensed by total earned. Passengers are a finite pool per run — once used, that passenger is gone for that game, and others appear/disappear around the city. [Wikipedia series; CT3 manual]
+- **Passenger colors = trip length/pay:** red = short/cheap, orange, yellow, light-green, green = farthest/most money. Counter-intuitively, the pickup stop-zone is *wide* for near (red) fares and *narrow* for far (green) fares. [CT3 manual; strategy guides]
+- **Arrow:** A large green HUD arrow points in the general direction of the destination, not a GPS route — it ignores buildings, so landmark/route knowledge is the real skill. CT3 optionally toggles a blue arrow that always points straight at the destination vs. the green "road to take" arrow. Sega patented this arrow + pedestrian-avoidance system (US 6,200,138, 2001) and sued over *The Simpsons: Road Rage* (settled) — a builder should use an original presentation. [Wikipedia; CT3 manual]
+- **Rules (not to confuse with maps):** *Arcade Rules* (CT1) / *Normal Rules* (CT2/3) = start with roughly a minute (see §8 conflict), earn +5s (Speedy) / +2s (Normal) main-clock bonuses for fast deliveries. *Work for 3 / 5 / 10 minutes* = fixed session, no time bonuses. [CT1/CT3 manuals]
+- **Maps vs modes:** CT1 Dreamcast has two maps — "Arcade" (the coin-op city, later "West Coast") and "Original" (larger, console-only, designed so players feel lost and "learn the town") — plus Crazy Box minigames. Each map can be played under any rule set. [Wikipedia; CT1 manual]
+- **Maneuvers (gear-shifter tech):** The signature inputs use Drive/Reverse shifting, not just gas/brake:
+  - *Crazy Dash:* release gas+brake, shift to Drive + gas simultaneously → burst of speed, nose lifts. Chainable.
+  - *Limit Cut (Limiter Cut):* during a Dash, lift off, shift Reverse, Dash again → speed beyond normal top speed (green flame in CT3). The essential expert technique.
+  - *Crazy Drift:* while moving, flick Reverse→Drive while turning → long controlled slide; keep sliding to build combo.
+  - *Crazy Stop:* Back Dash then brake → near-instant stop, rear lifts; used to land exactly in zones. Variants: Back Dash, Back Drift (180°), Drift Cancel, Quick Turn.
+  - *Crazy Jump:* automatic when airborne off ramps/hills for long enough.
+  - *Crazy Through:* pass very close to traffic without touching.
+  - *Crazy Hop* (CT2 onward, one button — Y on Dreamcast): hydraulic jump over traffic/onto roofs/stairs; faster = higher. Variants: Hop Dash, Drift Hop, Jump Stop. Reviewers noted it was so useful it arguably should have been harder to do. [CT3 manual; GameSpot CT2]
+- **Group fares (CT2 onward):** 2–4 passengers at one pickup, one shared timer, each with a different destination; tips are multiplied by passengers aboard, but *all-or-nothing* — fail the last drop-off and the whole fare is unpaid. [Wikipedia; GameSpot; CT3 manual]
+- **Crazy Box / Pyramid / X:** CT1 Crazy Box (16 challenges in a pyramid: jump distance, bowling with the cab, balloon popping, delivery drills…), CT2 Crazy Pyramid, CT3 Crazy X (25 minigames in an X). They teach maneuvers and gate unlocks (see §2). Designer Kenji Kanno said 100+ minigame ideas were pared down; purpose was to let skilled players play longer and learn. [Wikipedia; CT3 manual]
+
+### 2. Scoring and economy
+Manuals define exactly three fare components:
+1. **Base fare** — calculated from destination distance, shown at pickup.
+2. **Tips** — added live for only three stunt types: Crazy Jump (airtime), Crazy Drift (sustained slide), Crazy Through (near-miss/weaving/jumping over cars). Dash/Stop/Hop themselves are movement tech (Hop earns via Jump airtime).
+3. **Time Bonus Fare** — money converted from customer-timer time remaining at drop-off. Distinct from the *seconds* added to the main clock.
+- **Combos:** Tips earned in succession without hitting another car chain into a combo counter; the tip rate increases with each successive trick; hitting a car resets the counter to zero. So the economy rewards *sustained* risk, and one clip forfeits the escalating rate (already-banked tips in the current fare are kept, but everything is lost if the passenger timer expires). Group fares multiply each tip by headcount. [CT3/CT2 manuals]
+- **Ratings:** Speedy (+5s main clock, passenger delighted), Normal (+2s), Slow (paid, no bonus, passenger angry), Bad (timer expired, no pay). Rating tracks fraction of customer time remaining (timer color green→yellow→red→purple in guides). [Manuals; guides]
+- **Total / "Crazy Money":** HUD shows total earned (top) and current customer's accumulating fare (bottom); current fare only banks on successful delivery. End-of-run license by total: E $0.01–999.99, D $1,000–1,999, C $2,000–2,999, B $3,000–3,999, A $4,000–4,999, S $5,000–9,999, Awesome $10,000–19,999, Crazy $20,000+. S or better shows an ending/replay in CT3's ordering CRAZY > AWESOME > S > A > B > C > D > E > No License. [Arcade Museum; CheatCodes guide; CT3 manual]
+- **Unlocks:** Completing all Crazy Box → secret push-bike/rickshaw taxi. CT2 Pyramid rows → stroller, bike, maps, original drivers. CT3 Crazy X levels → course maps (L1), bike/stroller/carriage (L2), Another Day mode (L3, rearranged fares/start), all 12 drivers on any map (final). Fare Wars adds unlockable extras/interview. Unlocks are cosmetic/vehicle-swap, not progression stats. [GameFAQs unlock lists; Wikipedia]
+
+### 3. Car physics and handling
+- **Model:** "Very loose" arcade handling, exaggerated acceleration/braking, huge air off hills/ramps, driving on sidewalks, through malls, parking garages, rooftops (CT2+), and even underwater (beach fares wait underwater; a shark jumps over the cab). No gears beyond Drive/Reverse; no clutch, no realistic weight transfer, no traffic laws, no police. [MobyGames description; IGN guide]
+- **No damage:** Collisions with traffic/buildings cost momentum and reset the combo, with crash sounds but no visible damage or health. Head-on wall hits kill speed and can wedge you for seconds (a common complaint); sideswipes deflect you — light cabs get knocked around more. [ESRB; MobyGames reviews]
+- **Pedestrians** cannot be run over: they scream and dive out of the way. Traffic cars are slow-moving obstacles/pinball bumpers and near-miss fodder; parked cars in garages are combo farms. [ESRB; MobyGames; strategy guide]
+- **Speed feel:** Close third-person chase camera, steep downhill streets, FOV/blur in later games, and Limit Cut speeds well above normal top speed create the sensation; normal floored speed alone is not enough for top scores. [MobyGames review excerpts]
+- **Controls:** Arcade = steering wheel, gas/brake pedals, Drive/Reverse shifter (cockpit or compact Naomi cabinet). Dreamcast = analog stick steer, R gas / L brake triggers, A/B for Drive/Reverse, Y Hop (CT2); Rally Wheel supported. Xbox CT3 mirrors this (triggers + A/B + Y). The shifter-flick timing *is* the skill ceiling. [Wikipedia; manuals]
+- **Driver/cab differences (qualitative, CT1):** Axel balanced; B.D. Joe fastest floored speed, heavy, wide, terrible handling, drifts too easily; Gena fastest acceleration/deceleration/braking, thinnest, most responsive, light, hardest to drift; Gus heaviest, best handling/off-road, slowest acceleration. Weight affects collision deflection and off-road/traffic plowing. [crazytaxi.net driver guide; Wikipedia]
+- **Vs sims:** Everything is inverted — crashing is a time/combo penalty only, drifting is a button-sequence state not tire physics, jumping is a feature, and the fastest line is usually illegal (oncoming lanes for Crazy Through chains, sidewalks, rooftops, water).
+
+### 4. World/map design
+- **CT1 (San Francisco-like, sunny day):** Steep cable-car hills, beach/yacht harbor, downtown, freeway splitting the Arcade map into two halves. ~31 named destinations: cable-car stops, West Side Beach, Pizza Hut, KFC, Tower Records, FILA, Levi's, church, heliport, baseball stadium, police/fire stations, hospital, mall, university, tennis court, lookout tower, etc. Licensed storefronts were destinations/landmarks (later replaced with generic names when licenses lapsed). Original map is larger, with subway/train tunnels, island/marine plaza, museum, lighthouse. Shortcuts: parking-garage roof jumps, mall drive-through, park/café ramps, underwater beach route, freeway oncoming lanes. [GameFAQs destination list; IGN/Steam guides; Wikipedia]
+- **CT2 (New York-like, day):** "Around Apple" (spaced districts) and "Small Apple" (dense, closely packed drop-offs), roughly original-map size but more roadway/twists, feeling bigger. Licensed stores (Burger King, HMV, FAO Schwarz). Flat city → verticality created via Crazy Hop rooftop/stair/overpass shortcuts, per the developers. [GameSpot; Wikipedia]
+- **CT3:** West Coast (CT1 Arcade map, now hop-enabled, day), Small Apple (remixed, now night), Glitter Oasis (new Las Vegas-like map: neon Strip, casinos, desert/canyon, night). Night maps add headlights but reviewers found them harder to read, with motion-blur trails and pop-in; Glitter Oasis's canyons could strand players away from fares. [Wikipedia; CelJaded/Gamebits reviews]
+- **Fare Wars:** CT1+CT2 maps unchanged; lower traffic in multiplayer due to PSP memory; 30 fps vs 60 elsewhere, more pop-up/loading. [Wikipedia Fare Wars; reviews]
+- **Traffic/pedestrians:** Dense enough that weaving is constant; options adjust traffic difficulty and time difficulty. Pedestrians dive; waiting passengers wave/call out. No day/night cycle in shipped games (planned for canceled *Crazy Taxi Next*, partially realized as CT3's fixed night maps). [CT3 manual options; Wikipedia]
+
+### 5. Passenger AI and variety
+- Passengers are mostly **fixed spawns with fixed (or near-fixed) destinations** — mastery is memorizing who wants to go where; an "Another Day" mode rearranges them. Reviewers noted occasional loops (drop-off → next fare back to start). [Reviews; GameFAQs]
+- **Types:** priest, granny, punk, pregnant woman, cameraman tourist, flower-carrying man, businessman, tennis player, scuba/underwater and rooftop/canopy **hidden special fares** (green, high value, e.g. a rooftop passenger whose fare starts near $975 with ~90s to cross the freeway — anecdotal guide figure). Character flavor is in model + voice, not different mechanics, except group size and trip length. [Reviews; RetroAchievements list; cheat guide]
+- **Patience** = the customer timer only; no mood simulation. Dialogue cues react to state: destination request on pickup, excitement on stunts, insults on crashes/slow driving, praise/anger on drop-off rating, bail-out line on timeout. Drivers talk back. Lines repeat quickly — a perennial criticism. [Reviews]
+
+### 6. Sound/music/announcer
+- CT1 licensed punk loop: The Offspring ("All I Want", "Way Down the Line", "Change the World") and Bad Religion ("Ten in 2010", "Them and Us", "Inner Logic", "Hear It") — fast, shouted, sunny-aggressive; identity-defining to the point that ports losing the licenses (Fare Wars, later re-releases) were criticized for it, with custom-soundtrack support as compensation. CT2 adds Methods of Mayhem; CT3 adds Citizen Bird and others per map. [GameFAQs credits; Giant Bomb; Wikipedia]
+- **Announcer:** Gravelly "Wolfman Jack"-style DJ voice ("here we go", time warnings, rating calls) — praised as arcade flavor, criticized as a poor impersonation and repetitive. Passenger/driver barks, crash bangs, pedestrian screams, and stunt callouts layer over the music. Tone: brash, comic, zero realism. [Wikipedia reception; PlanetDreamcast]
+
+### 7. Fun, replayability, criticisms, successors
+- **Why it works:** 10-second comprehension, deceptively deep mastery (Dash/Limit Cut/Drift timing, route/shortcut memorization, fare-color strategy — e.g. grabbing red fares for easy Speedy +5s when the clock is low vs green fares for money), time-extension loop ("do well, play longer" was Kanno's deliberate break from 100-yen/3-minutes arcade norms), constant near-miss feedback, and short sessions with a license grade to chase. IGN Dreamcast review (9.6) called it addictive; GameRankings ~90%. [Wikipedia; Kanno interviews via Wikipedia]
+- **Criticisms:** Repetitive/shallow after the novelty, limited longevity, arrow ambiguity, pop-up/draw distance and frame drops, repetitive voices/music loop (few tracks), sequels adding too little (CT3 Metacritic 69 vs CT2 82; IGN: creative vibrancy "waned"), night-map readability, no multiplayer until Fare Wars. [Wikipedia reception]
+- **Taxi Chaos (2021, Team6):** Spiritual successor in a flat New York-like grid ("New Yellow City"): Arcade (pointer), Pro (no pointer), Free Roam; boost + jump; 2 drivers, 7 unlockable cars, online leaderboards. Critics (Metacritic 44–59) faulted: flat grid losing SF hills/verticality, sparse traffic/pedestrians ("empty/lifeless"), repetitive dialogue, underwhelming soundtrack, glitches, no Crazy Box-style minigames, less responsive controls/stunt depth. Lesson: copying the loop without hills, density, music, charm, and stunt tech fails. [Wikipedia Taxi Chaos; Nintendo Life; Shacknews]
+- Other clones/spin-offs: *Simpsons Road Rage* (patent suit), mobile *City Rush* (runner, no speed control) and *Tycoon* (idle) — both stripped the core driving. [Wikipedia]
+
+### 8. Concrete design numbers (with confidence)
+| Item | Value | Confidence |
+|---|---|---|
+| Session rules | Arcade/Normal (time bonuses) or fixed 3/5/10 min | High (manuals) |
+| Starting main clock | ~50s in some guides, ~60s/"around a minute" in others; adjustable in options; arcade operator settings 40–80s per one FAQ | **Conflict — treat 50–60s, tune** |
+| Delivery time bonus | Speedy +5s, Normal +2s, Slow/Bad 0 | High (all manuals) |
+| Group size | 2–4, tips × headcount, all-or-nothing | High |
+| License thresholds | E <$1k … S $5–10k, Awesome $10–20k, Crazy $20k+ | High (multiple guides) |
+| Crazy Box / Pyramid / X | 16 / pyramid rows / 25 challenges | Medium-high |
+| Fare colors | red<orange<yellow<light-green<green distance/pay; stop-zone shrinks as distance grows | High |
+| Tip increments | Start in cents (~$0.25 observed), escalate per combo; expert near-miss chains can exceed $20/tip on freeway | Low-medium (guides/video descriptions; exact formula undocumented) |
+| Base fare formula | "By distance", shown at pickup; typical single fares in footage/guides ~$100–$450, rare hidden green ~$975 start | **Formula not verifiable** |
+| Customer timer | Scales with distance (short reds ~tens of seconds; long greens up to ~90s anecdotal) | Low — undocumented |
+| Map dimensions / physics constants (top speed, accel, drift angles, combo window seconds) | Not documented in sources found; combo appears to persist while tricks continue without hitting a car, no explicit timer found | **Uncertain — must tune by feel/playtest** |
+| Frame rate | 60 fps Dreamcast/arcade; 30 fps Fare Wars PSP | High |
+
+*Excluded as unreliable: SEO "World Tour wiki" pages and emulator-site guides whose numbers (e.g. $5,000–9,000 green fares, ×8 multipliers) contradict manuals and observed footage.*
+
+## Design Brief: implement first, in priority order
+1. **Dual-clock loop:** main countdown + per-passenger timer; passenger bails unpaid at zero; run ends at main zero with license grade. (Manuals/Wikipedia)
+2. **Pickup/drop-off zones:** stop fully inside colored ring / green-walled zone; boarding time counts; far fares = smaller pickup ring. (CT3 manual)
+3. **Color-coded fares:** red→green = distance/pay/risk; player chooses money vs easy Speedy time. (Manuals/guides)
+4. **Direction arrow + destination card:** general-direction arrow (original presentation), name/photo, distance meters; no GPS route. (Wikipedia/manuals)
+5. **Fare economy:** base-by-distance + live tips + time-remaining bonus fare, banked only on delivery. (Manuals)
+6. **Tip stunts + combo:** only Jump/Drift/Through pay; chain without hitting traffic to escalate rate; collision resets combo. (Manuals)
+7. **Ratings/time extension:** Speedy +5s / Normal +2s to main clock under Normal Rules; fixed 3/5/10-min modes without bonuses. (Manuals)
+8. **Arcade car:** loose handling, strong accel/brake, no damage (momentum+combo loss only), pedestrians dive, traffic as obstacles, drive anywhere incl. sidewalks/ramps/water. (ESRB/MobyGames)
+9. **Shifter tech:** Crazy Dash, Limit Cut (beyond top speed), Crazy Drift, Crazy Stop from Drive/Reverse flicks — the skill ceiling. (CT3 manual)
+10. **Hilly, landmark-dense map:** steep jump streets, freeway, beach, garage/mall/rooftop shortcuts, ~30 named destinations, fixed passenger spawns/destinations to memorize. (IGN/guides)
+11. **Traffic density for near-misses:** oncoming lanes and parked-car rows as combo farms; adjustable traffic/time difficulty. (Guides/CT3 manual)
+12. **Group fares (v2 feature):** 2–4 passengers, shared timer, tip multiplier, all-or-nothing; plus one-button Hop for rooftop shortcuts — balance Hop so it doesn't trivialize traffic. (GameSpot/Wikipedia)
+13. **Cab variants:** 4 drivers differing in top speed/accel/braking/weight/width/handling (balanced/fast-fragile/agile/light/heavy). (crazytaxi.net)
+14. **Crazy Box-style challenges:** short stunt/delivery drills that teach tech and gate cosmetic unlocks (bike/stroller equivalents, Another Day fare shuffle). (Wikipedia/manuals)
+15. **Audio identity:** original fast punk/rock loop, gravelly announcer, reactive passenger/driver barks, stunt callouts — budget for variety to avoid repetition criticism; do not reuse Sega/licensed tracks. (Reviews/Wikipedia)
+
+## Could not verify
+- Exact base-fare-per-meter, tip increment formula, customer-timer formula, combo time window, physics constants, and map dimensions — not documented in manuals or reputable guides found.
+- Starting clock 50s vs 60s conflict (adjustable/operator settings likely explain it).
+- Whether pickup itself adds main-clock time (Wikipedia says yes; manuals only document delivery bonuses — manuals take precedence here).
+
+## Sources
+- https://en.wikipedia.org/wiki/Crazy_Taxi (series; read 2026-12-24, index)
+- https://en.wikipedia.org/wiki/Crazy_Taxi:_Fare_Wars ; https://en.wikipedia.org/wiki/Taxi_Chaos
+- CT3 Xbox manual: https://archive.org/stream/MicrosoftXboxManuals/Crazy%20Taxi%203%20-%20High%20Roller%20%28USA%29_djvu.txt
+- CT1 Dreamcast manual: https://dn790000.ca.archive.org/0/items/Crazy_Taxi_2000_U/Crazy_Taxi_2000_U.pdf
+- CT2 manual: https://s.mprd.se/roms/dreamcast/crazytaxi2/Crazy_Taxi_2_(EN).pdf
+- GameSpot CT2 review: https://www.gamespot.com/reviews/crazy-taxi-2-review/1900-2766530/
+- Nintendo Life Taxi Chaos: https://www.nintendolife.com/reviews/nintendo-switch/taxi_chaos ; Shacknews: https://www.shacknews.com/article/123050/taxi-chaos-review-extremely-light-on-the-chaos
+- MobyGames CT1: https://www.mobygames.com/game/3575/crazy-taxi/?ref=insertcredit.com" ; ESRB: https://www.esrb.org/ratings/29583/crazy-taxi/
+- License ranks: https://www.arcade-museum.com/Videogame/crazy-taxi ; https://www.cheatcodes.com/guide/strategy-guide-crazy-taxi-ps2-17385/
+- Drivers: http://www.crazytaxi.net/drivers.html ; destinations: https://Gamefaqs.gamespot.com/pc/561988-crazy-taxi/faqs/37349
+- Soundtrack credits: https://Gamefaqs.gamespot.com/dreamcast/196990-crazy-taxi/credit ; https://giantbomb.com/wiki/Games/Crazy_Taxi

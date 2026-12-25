@@ -1,0 +1,225 @@
+// The drivable world as pure data: ground height, solid boxes, ramps, kerbs and the road graph. No Three.js.
+import { clamp, lerp, rng } from './util.js';
+
+const CELL = 40;
+export const STEP_UP = 0.9;       // the car climbs anything lower than this
+const WALK = 5;                   // sidewalk width
+const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+
+/** Turns the content grid (columnHeights + rowHeights) into road lists and crossing heights. */
+function layout(grid) {
+  const road = (_, i) => ({ at: grid.origin + i * grid.spacing, width: grid.width });
+  return { X: grid.columnHeights.map(road), Z: grid.rowHeights.map(road), H: grid.rowHeights.map((r) => grid.columnHeights.map((c) => c + r)) };
+}
+
+export class City {
+  constructor(def) {
+    this.def = def; Object.assign(this, layout(def.grid)); this.lanes = def.grid.lanes ?? 4;
+    const m = 40, last = (l) => l[l.length - 1];
+    this.bounds = { x0: this.X[0].at - this.X[0].width / 2 - m, x1: last(this.X).at + last(this.X).width / 2 + m, z0: this.Z[0].at - this.Z[0].width / 2 - m, z1: last(this.Z).at + last(this.Z).width / 2 + m };
+    this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
+    this.shortcuts = def.shortcuts || [];
+    this.rand = rng(def.seed ?? 1977);
+    this.buildGraph();
+    for (const r of def.ramps || []) this.roadRamp(r);
+    for (let j = 0; j < this.Z.length - 1; j++) for (let i = 0; i < this.X.length - 1; i++) this.block(i, j);
+  }
+
+  // ---- ground ----
+  locate(roads, v) {
+    for (let i = 0; i < roads.length - 1; i++) {
+      const a = roads[i].at + roads[i].width / 2, b = roads[i + 1].at - roads[i + 1].width / 2;
+      if (v <= a) return [i, 0];
+      if (v < b) return [i, (v - a) / (b - a)];
+    }
+    return [roads.length - 2, 1];
+  }
+  /** Bare ground. Flat over each crossing, an even slope between them. */
+  height(x, z) {
+    const [i, s] = this.locate(this.X, x), [j, t] = this.locate(this.Z, z), H = this.H;
+    return lerp(lerp(H[j][i], H[j][i + 1], s), lerp(H[j + 1][i], H[j + 1][i + 1], s), t);
+  }
+  rampHeight(r, x, z) {
+    const t = r.dx ? (r.dx > 0 ? x - r.x0 : r.x1 - x) / (r.x1 - r.x0) : (r.dz > 0 ? z - r.z0 : r.z1 - z) / (r.z1 - r.z0);
+    return Math.max(this.height(x, z), lerp(r.y0, r.y1, clamp(t, 0, 1)));
+  }
+  /** What a car at height y would rest on: ground, a ramp, or a roof it is already above. */
+  support(x, z, y) {
+    let h = this.height(x, z);
+    for (const o of this.near(x, z)) {
+      if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      const top = o.ramp ? this.rampHeight(o, x, z) : o.y1;
+      if (top <= y + STEP_UP && top > h) h = top;
+    }
+    return h;
+  }
+
+  // ---- solids ----
+  near(x, z) { return this.hash.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []; }
+  addSolid(o) {
+    for (let a = Math.floor((o.x0 - 3) / CELL); a <= Math.floor((o.x1 + 3) / CELL); a++) for (let b = Math.floor((o.z0 - 3) / CELL); b <= Math.floor((o.z1 + 3) / CELL); b++) {
+      const k = `${a},${b}`; if (!this.hash.has(k)) this.hash.set(k, []); this.hash.get(k).push(o);
+    }
+    return o;
+  }
+  /** Box on the ground (or from `under` metres up, for bridges). */
+  addBox(x0, x1, z0, z1, h, kind, tone = 0, under = 0) {
+    const c = [this.height(x0, z0), this.height(x1, z0), this.height(x0, z1), this.height(x1, z1)], hi = Math.max(...c);
+    const o = this.addSolid({ x0, x1, z0, z1, y0: under ? hi + under : Math.min(...c) - 1, y1: hi + h, kind, tone, floating: !!under });
+    this.boxes.push(o); return o;
+  }
+  addRamp({ x, z, dir, width = 8, length = 12, height = 2.6, top }) {
+    const [dx, dz] = DIRS[dir], hx = (dx ? length : width) / 2, hz = (dz ? length : width) / 2;
+    const y0 = this.height(x - dx * hx, z - dz * hz);
+    const o = this.addSolid({ ramp: true, dx, dz, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, y1: top ?? this.height(x + dx * hx, z + dz * hz) + height });
+    this.ramps.push(o); return o;
+  }
+
+  /** Content ramp: starts at x,z and climbs along dx,dz. */
+  roadRamp(r) {
+    const dir = Object.keys(DIRS).find((k) => DIRS[k][0] === r.dx && DIRS[k][1] === r.dz);
+    this.addRamp({ x: r.x + r.dx * r.length / 2, z: r.z + r.dz * r.length / 2, dir, width: r.width, length: r.length, height: r.rise });
+    for (const e of this.edges) if (Math.abs((e.from.x + e.to.x) / 2 - r.x) <= Math.abs(e.to.x - e.from.x) / 2 && Math.abs((e.from.z + e.to.z) / 2 - r.z) <= Math.abs(e.to.z - e.from.z) / 2) e.ramp = true;
+  }
+  /** Does this box reach into a shortcut corridor? */
+  blocksShortcut(x0, x1, z0, z1) {
+    return this.shortcuts.some((s) => {
+      const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len;
+      const d = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - s.from.x) * -uz + (z - s.from.z) * ux), t = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - s.from.x) * ux + (z - s.from.z) * uz);
+      const w = s.width / 2 + 1.5;
+      return Math.min(...d) < w && Math.max(...d) > -w && Math.max(...t) > 0 && Math.min(...t) < len;
+    });
+  }
+  /** A building, cut into quarters where a shortcut runs through its lot. */
+  addBuilding(x0, x1, z0, z1, h) {
+    if (!this.blocksShortcut(x0, x1, z0, z1)) return this.addBox(x0, x1, z0, z1, h, 'building', this.rand());
+    if (x1 - x0 < 12) return null;
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    this.addBuilding(x0, mx, z0, mz, h); this.addBuilding(mx, x1, z0, mz, h * 0.9); this.addBuilding(x0, mx, mz, z1, h * 0.8); this.addBuilding(mx, x1, mz, z1, h);
+    return null;
+  }
+
+  /** Push a circle out of every solid. Calls hit(nx, nz) once per contact. */
+  collide(p, r, y, tall, hit) {
+    const B = this.bounds;
+    if (p.x < B.x0 + r) { p.x = B.x0 + r; hit(1, 0); } else if (p.x > B.x1 - r) { p.x = B.x1 - r; hit(-1, 0); }
+    if (p.z < B.z0 + r) { p.z = B.z0 + r; hit(0, 1); } else if (p.z > B.z1 - r) { p.z = B.z1 - r; hit(0, -1); }
+    for (const o of this.near(p.x, p.z)) {
+      const cx = clamp(p.x, o.x0, o.x1), cz = clamp(p.z, o.z0, o.z1), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      const top = o.ramp ? this.rampHeight(o, cx, cz) : o.y1;
+      if (top <= y + STEP_UP || (o.floating && y + tall < o.y0)) continue;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+        p.x = cx + nx * r; p.z = cz + nz * r; hit(nx, nz);
+      } else {                                            // centre inside: leave by the nearest face
+        const s = [[p.x - o.x0, -1, 0], [o.x1 - p.x, 1, 0], [p.z - o.z0, 0, -1], [o.z1 - p.z, 0, 1]].sort((a, b) => a[0] - b[0])[0];
+        p.x += s[1] * (s[0] + r); p.z += s[2] * (s[0] + r); hit(s[1], s[2]);
+      }
+    }
+  }
+  /** Share of the line a to b that is clear of buildings, for the camera. */
+  clear(ax, ay, az, bx, by, bz) {
+    const n = 12;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, x = lerp(ax, bx, t), y = lerp(ay, by, t), z = lerp(az, bz, t);
+      for (const o of this.near(x, z)) if (!o.ramp && x > o.x0 - 0.5 && x < o.x1 + 0.5 && z > o.z0 - 0.5 && z < o.z1 + 0.5 && y > o.y0 && y < o.y1 + 0.4) return (i - 1) / n;
+    }
+    return 1;
+  }
+
+  // ---- block fill ----
+  blockRect(i, j) {
+    return { x0: this.X[i].at + this.X[i].width / 2, x1: this.X[i + 1].at - this.X[i + 1].width / 2, z0: this.Z[j].at + this.Z[j].width / 2, z1: this.Z[j + 1].at - this.Z[j + 1].width / 2 };
+  }
+  /** Block use, from content `city.blocks[row][column]` if given, else picked from the slope and the distance to downtown. */
+  blockKind(i, j) {
+    const set = this.def.blocks?.[j]?.[i]; if (set) return set;
+    const R = this.rand, c = [this.H[j][i], this.H[j][i + 1], this.H[j + 1][i], this.H[j + 1][i + 1]], drop = Math.max(...c) - Math.min(...c);
+    const b = this.blockRect(i, j), cut = this.blocksShortcut(b.x0, b.x1, b.z0, b.z1), r = R();
+    if (cut) return 'mid';
+    if (drop <= 9 && r < 0.6) return 'deck';
+    if (r < 0.13) return 'park';
+    if (r < 0.21) return 'plaza';
+    if (r < 0.28) return 'lot';
+    if (r < 0.34) return 'passage';
+    const nx = this.X.length - 1, nz = this.Z.length - 1, d = Math.hypot((i + 0.5) / nx - 0.5, (j + 0.5) / nz - 0.45);
+    return d < 0.24 ? 'tower' : d < 0.42 ? 'mid' : R() < 0.5 ? 'mid' : 'low';
+  }
+  block(i, j) {
+    const b = this.blockRect(i, j), R = this.rand, kind = this.blockKind(i, j);
+    const x0 = b.x0 + WALK, x1 = b.x1 - WALK, z0 = b.z0 + WALK, z1 = b.z1 - WALK, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    const tree = (x, z) => this.trees.push({ x, z, s: R.range(0.9, 1.5) });
+    (this.kinds ||= []).push({ i, j, kind });
+    const tall = { tower: [38, 95], mid: [14, 34], low: [6, 13] }[kind];
+    if (tall) {                                           // lots with drivable alleys between
+      const n = kind === 'tower' ? 3 : 4, gap = 9, lw = (w - gap * (n - 1)) / n, ld = (d - gap * (n - 1)) / n;
+      for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
+        const bx = x0 + a * (lw + gap), bz = z0 + c * (ld + gap), h = R.range(...tall);
+        this.addBuilding(bx, bx + lw, bz, bz + ld, h);
+        if (h > 40 && R() < 0.7) this.addBox(bx + lw * 0.22, bx + lw * 0.78, bz + ld * 0.22, bz + ld * 0.78, h * 1.25, 'building', R());
+      }
+    } else if (kind === 'park') {
+      for (let k = 0; k < 46; k++) { const x = R.range(x0, x1), z = R.range(z0, z1); if (Math.abs(x - mx) > 10 && Math.abs(z - mz) > 10) tree(x, z); }
+      this.addRamp({ x: mx, z: mz, dir: R.pick(['n', 's', 'e', 'w']), width: 10, length: 14, height: 3 });
+    } else if (kind === 'plaza') {
+      this.addBox(mx - 5, mx + 5, mz - 5, mz + 5, 14, 'monument', R());
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const cx = mx + sx * w * 0.36, cz = mz + sz * d * 0.36;
+        this.addBox(cx - 16, cx + 16, cz - 16, cz + 16, R.range(6, 14), 'building', R());
+        for (const o of [18, 26]) { tree(mx + sx * o, mz + sz * 12); tree(mx + sx * 12, mz + sz * o); }
+      }
+    } else if (kind === 'deck') {                         // roof parking: a ramp up, and a launch off the far side
+      const deck = this.addBox(x0 + 44, x1 - 24, z0 + 14, z1 - 14, 5, 'deck', R()), e = x1 - 24;
+      this.addRamp({ x: x0 + 24, z: mz, dir: 'e', width: 14, length: 40, top: deck.y1 });
+      this.ramps.push(this.addSolid({ ramp: true, dx: 1, dz: 0, x0: e - 12, x1: e, z0: mz - 6, z1: mz + 6, y0: deck.y1, y1: deck.y1 + 2.2 }));
+      for (const s of [-1, 1]) for (let k = 0; k < 9; k++) if (R() < 0.75) this.parked.push({ x: x0 + 54 + k * 7, z: mz + s * (d / 2 - 19), yaw: s > 0 ? 0 : Math.PI, y: deck.y1 });
+    } else if (kind === 'passage') {                      // mall with a drive-through under bridges
+      this.addBox(x0, x1, z0, mz - 9, 13, 'building', 0.9); this.addBox(x0, x1, mz + 9, z1, 13, 'building', 0.9);
+      for (const f of [0.25, 0.75]) this.addBox(x0 + w * f - 10, x0 + w * f + 10, mz - 9, mz + 9, 13, 'bridge', 0.5, 7);
+    } else if (kind === 'lot') {
+      for (let k = 1; k < Math.floor(w / 5) - 1; k++) for (const s of [-0.36, -0.12, 0.12, 0.36]) if (R() < 0.6) this.parked.push({ x: x0 + 2 + k * 5, z: mz + s * d, yaw: s > 0 ? 0 : Math.PI });
+      this.addBox(x0, x0 + 12, z0, z0 + 12, 6, 'building', R());
+    }
+  }
+
+  // ---- roads ----
+  buildGraph() {
+    const nx = this.X.length, nz = this.Z.length;
+    this.nodes = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) this.nodes.push({ id: j * nx + i, i, j, x: this.X[i].at, z: this.Z[j].at, y: this.H[j][i], links: [] });
+    const link = (a, b, width) => { const len = Math.hypot(a.x - b.x, a.z - b.z); a.links.push({ to: b, len, width }); b.links.push({ to: a, len, width }); };
+    for (const n of this.nodes) {
+      if (n.i < nx - 1) link(n, this.nodes[n.id + 1], this.Z[n.j].width);
+      if (n.j < nz - 1) link(n, this.nodes[n.id + nx], this.X[n.i].width);
+    }
+    this.edges = this.nodes.flatMap((n) => n.links.map((l) => ({ from: n, to: l.to, len: l.len, width: l.width })));
+  }
+
+  /** Crossings to pass through between two points, by shortest road distance. */
+  route(ax, az, bx, bz) {
+    const ends = (x, z) => {                              // the crossings either side of the point on its road
+      let best = null;
+      for (const e of this.edges) {
+        const vx = (e.to.x - e.from.x) / e.len, vz = (e.to.z - e.from.z) / e.len, t = clamp((x - e.from.x) * vx + (z - e.from.z) * vz, 0, e.len);
+        const d = Math.hypot(e.from.x + vx * t - x, e.from.z + vz * t - z);
+        if (!best || d < best.d - 1e-6) best = { d, e, t };
+      }
+      return best;
+    };
+    const A = ends(ax, az), B = ends(bx, bz), same = new Set([A.e.from.id, A.e.to.id]);
+    if (same.has(B.e.from.id) && same.has(B.e.to.id)) return { nodes: [], length: Math.hypot(ax - bx, az - bz) };
+    const dist = new Map([[A.e.from.id, A.t], [A.e.to.id, A.e.len - A.t]]), prev = new Map(), done = new Set();
+    for (;;) {
+      let u = -1, ud = Infinity;
+      for (const [id, d] of dist) if (!done.has(id) && d < ud) { u = id; ud = d; }
+      if (u < 0) break;
+      done.add(u);
+      for (const l of this.nodes[u].links) { const nd = ud + l.len; if (nd < (dist.get(l.to.id) ?? Infinity)) { dist.set(l.to.id, nd); prev.set(l.to.id, u); } }
+    }
+    const d1 = (dist.get(B.e.from.id) ?? Infinity) + B.t, d2 = (dist.get(B.e.to.id) ?? Infinity) + B.e.len - B.t;
+    const nodes = [];
+    for (let id = d1 < d2 ? B.e.from.id : B.e.to.id; id !== undefined; id = prev.get(id)) nodes.unshift(this.nodes[id]);
+    return { nodes, length: Math.min(d1, d2) };
+  }
+}

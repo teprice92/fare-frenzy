@@ -1,0 +1,66 @@
+export const tiers = [
+  ['red', 0, '#ff4040', 15],
+  ['orange', 400, '#ff9226', 13],
+  ['yellow', 800, '#ffe340', 11],
+  ['light-green', 1200, '#a6ed42', 9],
+  ['green', 1600, '#19cb68', 7]
+].map(([id, minMeters, color, radius]) => ({ id, minMeters, color, radius }))
+
+export const rules = {
+  startSeconds: 60, flagCents: 5000, centsPerMeter: 20,
+  boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200,
+  tips: { jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
+  ratings: [
+    { rating: 'Speedy', fraction: 0.5, addSeconds: 5 },
+    { rating: 'Normal', fraction: 0.2, addSeconds: 2 },
+    { rating: 'Slow', fraction: 0, addSeconds: 0 }
+  ],
+  licenses: [
+    [0, 'No License'], [1, 'E'], [100000, 'D'], [200000, 'C'],
+    [300000, 'B'], [400000, 'A'], [500000, 'S'], [1000000, 'Awesome'], [2000000, 'Crazy']
+  ]
+}
+
+function nonnegative(n, integer = false) {
+  if (!Number.isFinite(n) || n < 0 || (integer && !Number.isSafeInteger(n))) {
+    throw new RangeError('Invalid fare quantity')
+  }
+  return n
+}
+
+export function quote(meters) {
+  nonnegative(meters)
+  return {
+    meters, tier: tiers.findLast(t => meters >= t.minMeters).id,
+    baseCents: rules.flagCents + Math.round(meters * rules.centsPerMeter),
+    seconds: rules.boardingAllowance + Math.ceil(meters / rules.metersPerSecond)
+  }
+}
+
+export function stunt(state, event, aboard = 1) {
+  const { combo = 0, tipsCents = 0 } = state
+  nonnegative(combo, true)
+  nonnegative(tipsCents, true)
+  if (event === 'collision') return { combo: 0, tipsCents }
+  if (!Object.hasOwn(rules.tips, event) || !Number.isInteger(aboard) || aboard < 1 || aboard > 4)
+    throw new RangeError('Invalid stunt or headcount')
+  const tip = Math.round(rules.tips[event] * (1 + combo * rules.comboStep) * aboard)
+  return { combo: combo + 1, tipsCents: tipsCents + tip }
+}
+
+export function settle({ baseCents, seconds }, remaining, tipsCents = 0, fixed = false) {
+  nonnegative(baseCents, true)
+  nonnegative(tipsCents, true)
+  if (!Number.isFinite(remaining) || remaining > nonnegative(seconds) || !seconds)
+    throw new RangeError('Invalid timer')
+  if (remaining <= 0) return { rating: 'Bad', payoutCents: 0, bonusCents: 0, addSeconds: 0 }
+  const { rating, addSeconds } = rules.ratings.find(r => remaining / seconds >= r.fraction)
+  const bonusCents = Math.round(remaining * rules.centsPerSecond)
+  return { rating, payoutCents: baseCents + tipsCents + bonusCents, bonusCents,
+    addSeconds: fixed ? 0 : addSeconds }
+}
+
+export function license(totalCents) {
+  nonnegative(totalCents, true)
+  return rules.licenses.findLast(([min]) => totalCents >= min)[1]
+}

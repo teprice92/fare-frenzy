@@ -1,0 +1,163 @@
+{
+ "Florence": [
+  [
+   "PINAL COUNTY COURTHOUSE",
+   -8913,
+   -7814
+  ],
+  [
+   "WATER TOWER",
+   -15915,
+   -3268
+  ],
+  [
+   "MISSION CHURCH",
+   -9741,
+   -35786
+  ],
+  [
+   "OLD MISSION",
+   30314,
+   38880
+  ],
+  [
+   "ROUTE 79 DINER",
+   17095,
+   31086
+  ],
+  [
+   "DESERT DINER",
+   -9033,
+   11160
+  ],
+  [
+   "EAT!",
+   38890,
+   -3017
+  ],
+  [
+   "GENERAL STORE",
+   30413,
+   5606
+  ],
+  [
+   "BRICK HOTEL",
+   9453,
+   31153
+  ],
+  [
+   "TRADING POST",
+   2237,
+   38334
+  ],
+  [
+   "ADOBE CANTINA",
+   2295,
+   7598
+  ]
+ ],
+ "Vegas": [
+  [
+   "THE OCTAGON",
+   3767,
+   -44747
+  ],
+  [
+   "TWIN SPIRES",
+   5714,
+   -32085
+  ],
+  [
+   "TRIO HOTEL & CASINO",
+   22272,
+   -59267
+  ],
+  [
+   "ART DECO PALACE",
+   -17251,
+   -42691
+  ],
+  [
+   "DESERT TERRACE",
+   2141,
+   -54136
+  ],
+  [
+   "STARBURST CASINO",
+   -43960,
+   -26294
+  ],
+  [
+   "BLUE WAVE RESORT",
+   34555,
+   -126188
+  ],
+  [
+   "TROPIC ISLE",
+   29697,
+   -94900
+  ],
+  [
+   "WEDDING CHAPEL",
+   -1131,
+   -81362
+  ],
+  [
+   "WELCOME TO LAS VEGAS",
+   -5704,
+   -72939
+  ]
+ ],
+ "Tokyo": [
+  [
+   "TOKYO STATION",
+   -40644,
+   38655
+  ],
+  [
+   "GINZA 4-CHOME",
+   -39451,
+   148730
+  ],
+  [
+   "NIHONBASHI DEPT. STORE",
+   29345,
+   -19379
+  ],
+  [
+   "KANDA SHRINE",
+   -21037,
+   -155422
+  ],
+  [
+   "AKIHABARA ELECTRIC TOWN",
+   20024,
+   -157162
+  ],
+  [
+   "GAME CENTER",
+   23819,
+   -130326
+  ],
+  [
+   "PACHINKO PALACE",
+   16224,
+   -149826
+  ],
+  [
+   "GINZA BOUTIQUE",
+   -39404,
+   156961
+  ],
+  [
+   "KONBINI",
+   7718,
+   147300
+  ],
+  [
+   "IZAKAYA ALLEY",
+   65914,
+   81398
+  ]
+ ]
+}

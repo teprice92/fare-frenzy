@@ -1,0 +1,20 @@
+import { loadContent } from './engine/content.js';
+import { Game } from './engine/game.js';
+
+const boot = document.querySelector('#boot');
+
+async function run() {
+  // ?mode=shift|free  ?seed=7  ?clock=120  ?cab=yellow  ?arrow=path.glb  ?content=builtin  ?bot  ?touch  ?quality=fixed  ?shadows=0
+  const q = new URLSearchParams(location.search), num = (k) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
+  const font = document.fonts?.load?.('800 60px "Barlow Condensed"').catch(() => {});   // signs are drawn with it
+  const [content] = await Promise.all([loadContent(q.get('content') === 'builtin' ? null : undefined), Promise.race([font, new Promise((r) => setTimeout(r, 1500))])]);
+  const game = new Game(content, { seed: num('seed'), clock: num('clock'), cab: q.get('cab') || undefined, bot: q.has('bot'), shadows: q.get('shadows') !== '0', fixedQuality: q.get('quality') === 'fixed',
+    arrow: q.has('arrow') ? { asset: q.get('arrow'), front: q.get('arrowFront') || 'x' } : undefined, cabFront: q.get('cabFront') || undefined, cabWheels: q.get('cabWheels') !== '0' });
+  window.FARE = game;                       // for tuning from the console and for tests
+  game.start(); boot.remove();
+  if (q.has('mode')) game.begin(q.get('mode') === 'free' ? 'free' : 'shift');
+}
+run().catch((e) => {
+  console.error(e);
+  boot.textContent = /webgl/i.test(e.message) ? 'This browser could not start WebGL. Turn on hardware acceleration, or try another browser.' : `Fare Frenzy could not start: ${e.message}`;
+});

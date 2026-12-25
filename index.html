@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fare Frenzy</title>
+  <meta name="description" content="Arcade taxi driving in the browser. Beat the clock, drift, jump and get paid.">
+  <meta name="theme-color" content="#16181f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%2316181f' d='M0 0h4v4H0z'/%3E%3Cpath fill='%23ffc928' d='M0 0h2v2H0zM2 2h2v2H2z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="src/engine/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="hud"></div>
+  <div id="touch"></div>
+  <main id="menu"></main>
+  <div id="boot" role="status">Loading</div>
+  <noscript>Fare Frenzy needs JavaScript.</noscript>
+  <script>if (location.protocol === 'file:') document.getElementById('boot').textContent = 'Open this through a local server, for example: python3 -m http.server';</script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
