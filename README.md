@@ -2,9 +2,11 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.6.0**: Las Vegas at night. A third map, with one long boulevard of made-up casinos, neon signs and a neon arrow to follow.
+**Version 0.7.0**: Tokyo on a rainy night. A fourth map, from the electronics district to the shopping district, with wet streets, stacked signs and an LED arrow to follow.
 
-![Title screen with the three maps](docs/fare-frenzy-v06-title.png)
+![Title screen with the four maps](docs/fare-frenzy-v07-title.png)
+
+![A fare down the boulevard in Tokyo](docs/fare-frenzy-v07-tokyo-ride.png)
 
 ![A fare down the boulevard in Las Vegas](docs/fare-frenzy-v06-vegas-ride.png)
 
@@ -21,9 +23,9 @@ Then open http://localhost:8000.
 - **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
-- **MAP:** Florence, Kite Bay or Las Vegas. Click a picture, or use left and right.
+- **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.
 - **LICENSE:** shifts, earnings and deliveries from every finished shift count towards the next one. Progress is saved in your browser.
-- **GARAGE:** paint the cab in any colour you have opened, or look at the ones still locked. All three maps are open from the start.
+- **GARAGE:** paint the cab in any colour you have opened, or look at the ones still locked. All four maps are open from the start.
 
 ## Controls
 

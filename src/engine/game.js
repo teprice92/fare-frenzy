@@ -149,7 +149,7 @@ export class Game {
     this.spray();
   }
   /** One picture per map. Click one, or left and right on the row. */
-  mapRow(maps, i) { return `<div class="maps${i === this.sel ? ' sel' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
+  mapRow(maps, i) { return `<div class="maps${i === this.sel ? ' sel' : ''}${maps.length > 3 ? ' many' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
   /** What each ring colour pays, cheapest first. */
   classes() { const { tiers, quote } = this.content; return `<ul class="classes" aria-label="Ring colours and lowest fares">${tiers.map((t) => `<li style="--k:${t.color}">${dollars(quote(t.minMeters).baseCents)}+</li>`).join('')}</ul>`; }
   pause(on) { if (on && this.state === 'drive') this.state = 'pause'; else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
@@ -227,6 +227,10 @@ export class Game {
       const x = p.x - s * 1.4 - c * o, z = p.z - c * 1.4 + s * o; fx.mark(i, slide && dt ? { x, y: p.y, z } : null);
       if (slide && dt && Math.random() < dt * 40) fx.emit({ x, y: p.y + 0.25, z, vx: car.vx * 0.15, vz: car.vz * 0.15, vy: 0.9, life: 0.7, size: 0.5, grow: 2.6, r: 0.93, g: 0.93, b: 0.95, a: 0.2 });
     });
+    if (this.cityView.rain && dt && car.grounded && car.speed > 11) for (const o of [-0.8, 0.8]) for (let n = dt * Math.min(car.speed, 45) * 5; Math.random() < n; n--) {   // water off the back tyres, spread over the ground covered since the last frame
+      const back = 1.7 + Math.random() * car.speed * dt, out = o * (0.85 + Math.random() * 0.3), r = () => (Math.random() - 0.5) * 3;
+      fx.emit({ x: p.x - s * back - c * out, y: p.y + 0.12, z: p.z - c * back + s * out, vx: car.vx * 0.5 + r(), vz: car.vz * 0.5 + r(), vy: 1 + Math.random() * 2.6, fall: 9, life: 0.2 + Math.random() * 0.2, size: 0.1 + Math.random() * 0.14, grow: 1.4, r: 0.72, g: 0.82, b: 0.95, a: 0.055 });
+    }
     const garage = this.state === 'garage';
     this.orbit = this.state === 'title' ? Math.sin(this.time * 0.17) * 0.9 : garage ? 2.5 + Math.sin(this.time * 0.25) * 0.5 : 0;   // the garage shows the nose and a flank
     this.chase.update(p, car, city, dt || 1e-4, this.orbit);

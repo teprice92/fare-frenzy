@@ -1,7 +1,7 @@
 // Draws everything that moves except the player's cab: traffic, people, waiting fares, the drop-off zone.
 import * as THREE from 'three';
 import { box, merge, tint } from './geo.js';
-import { hash } from './look.js';
+import { hash, THEMES } from './look.js';
 import { loadModel } from './models.js';
 import { crowd, person } from './people.js';
 import { clamp, wrap } from './util.js';
@@ -50,6 +50,10 @@ function plate(text, party, color) {
 }
 const PLATE_REACH = 420, NEAR = 300, REACH = 480;                      // past the first only the beams show; people and rings stop at the second
 
+const BROLLY = ['#dfe9f5', '#7fd4ff', '#c59bff', '#ff9fd0', '#39435c', '#8fa4c8', '#f3f3ee'];
+/** Open umbrella over a pedestrian's shoulder. */
+const umbrella = () => merge([tint(new THREE.ConeGeometry(0.68, 0.34, 8, 1, true).translate(0.14, 2.2, 0.06), '#ffffff'), tint(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 4).translate(0.14, 1.75, 0.06), '#5a6070')]);
+
 export class Actors {
   /** @param guide the map's arrow colour: arrow, card and drop-off zone share it  @param light the LightMap of a night map */
   constructor(scene, sim, guide = '#25e07a', light = null) {
@@ -60,6 +64,9 @@ export class Actors {
     const c = new THREE.Color(); for (const m of [this.sedans[0], this.vans[0]]) m.setColorAt(0, c);
     const n = sim.peds.list.length, g = crowd(), smooth = new THREE.MeshLambertMaterial({ vertexColors: true }); if (light) light.light(smooth, 12);  this.crowd = { top: inst(g.top, n, smooth), skin: inst(g.skin, n, smooth), hair: inst(g.hair, n, smooth), legL: inst(g.leg, n, smooth), legR: inst(g.leg, n, smooth) };
     sim.peds.list.forEach((p, i) => { const r = (l, k) => c.set(l[Math.floor(hash(`ped${i}`, k) * l.length)]); this.crowd.top.setColorAt(i, c.set(p.shirt)); this.crowd.skin.setColorAt(i, r(SKIN, 1)); this.crowd.hair.setColorAt(i, r(HAIR, 2)); r(LEG, 3); this.crowd.legL.setColorAt(i, c); this.crowd.legR.setColorAt(i, c); });
+    if (THEMES[sim.city.theme].rain) {                      // umbrellas, for most of them
+      this.brollies = inst(umbrella(), n, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#26304a' })); if (light) light.light(this.brollies.material, 14); sim.peds.list.forEach((p, i) => this.brollies.setColorAt(i, c.set(BROLLY[Math.floor(hash(`ped${i}`, 9) * BROLLY.length)])));
+    }
     this.gem = null; loadModel('fare-marker').then((m) => { let g = null; m.traverse((o) => { if (o.isMesh) g ||= o; }); m.updateMatrixWorld(true); this.gem = g.geometry.clone().applyMatrix4(g.matrixWorld); this.gem.userData.shared = true; for (const { g: mark } of this.markers.values()) mark.gem.geometry = this.gem; }).catch((e) => console.warn(`[fare-frenzy] fare marker not loaded, using the plain one: ${e.message}`));
     this.zone = this.makeZone(); this.group.add(this.zone);
   }
@@ -105,13 +112,13 @@ export class Actors {
     }
     [this.sedans, this.vans].forEach((pair, v) => { for (const m of pair) m.count = used[v]; pair[0].instanceColor.needsUpdate = true; }); if (this.beams) { this.beams.count = lit; this.beams.instanceMatrix.needsUpdate = true; }
     peds.list.forEach((p, i) => {
-      const { top, skin, hair, legL, legR } = this.crowd, all = [top, skin, hair, legL, legR]; if (p.state === 'gone') { for (const m of all) m.setMatrixAt(i, HIDE); return; }
+      const { top, skin, hair, legL, legR } = this.crowd, all = [top, skin, hair, legL, legR]; if (p.state === 'gone') { for (const m of all) m.setMatrixAt(i, HIDE); this.brollies?.setMatrixAt(i, HIDE); return; }
       const dive = p.state === 'dive' ? Math.min(1, p.t / 0.25) * (p.t > 1.15 ? Math.max(0, 1 - (p.t - 1.15) / 0.35) : 1) : 0, hop = p.state === 'dive' ? Math.max(0, Math.sin(Math.min(1, p.t / 0.55) * Math.PI)) * 0.8 : Math.abs(Math.sin(time * 7 + i)) * 0.05;
-      put(top, i, p.x, p.y + hop + dive * 0.25, p.z, dive * 1.45, p.yaw, 0); skin.setMatrixAt(i, M); hair.setMatrixAt(i, M);
+      put(top, i, p.x, p.y + hop + dive * 0.25, p.z, dive * 1.45, p.yaw, 0); skin.setMatrixAt(i, M); hair.setMatrixAt(i, M); this.brollies?.setMatrixAt(i, hash(i, 7) < 0.72 ? M : HIDE);
       const step = Math.sin(time * 7 + i) * 0.55 * (1 - dive); BODY.copy(M);
       for (const [m, s] of [[legL, 1], [legR, -1]]) m.setMatrixAt(i, M.makeRotationX(step * s).setPosition(s * 0.12, 0.86, 0).premultiply(BODY));
     });
-    for (const m of [...this.sedans, ...this.vans, ...Object.values(this.crowd)]) m.instanceMatrix.needsUpdate = true;
+    for (const m of [...this.sedans, ...this.vans, ...Object.values(this.crowd), ...(this.brollies ? [this.brollies] : [])]) m.instanceMatrix.needsUpdate = true;
 
     const live = new Set(shift.waiting);
     for (const w of live) if (!this.markers.has(w)) this.markers.set(w, this.marker(w));

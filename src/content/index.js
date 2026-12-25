@@ -1,3 +1,4 @@
+import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
 import { lasVegas, vegasPassengers, vegasGroups } from './vegas.js'
 import { licenseRanks, cabColors, resultsCopy } from './progression.js'
 export * from './progression.js'
@@ -59,6 +60,10 @@ export function validateContent(map = city, riders = passengers, cars = traffic)
   check(ids.every(p => label(p.id)), 'Invalid ID')
   unique([...pickups, ...destinations, ...ramps], p => [p.x,p.z].join())
   unique(destinations, d => d.name)
+  if (pickups.some(p => 'name' in p)) {
+    check(pickups.every(p => label(p.name)), 'Invalid pickup name')
+    unique(pickups, p => p.name)
+  }
   check(pickups.length >= riders.length && pickups.every(node) && destinations.every(d =>
     node(d) && label(d.name) && positive(d.radius) && d.radius <= width / 2), 'Invalid stops')
   check(ramps.every(r => node(r) && [r.dx,r.dz].every(Number.isInteger) &&
@@ -183,7 +188,8 @@ const kiteBay = mapBundle('kiteBay', city, passengers, groups)
 export const maps = [
   mapBundle('florence', florence, florencePassengers, florenceGroups),
   kiteBay,
-  mapBundle('lasVegas', lasVegas, vegasPassengers, vegasGroups)
+  mapBundle('lasVegas', lasVegas, vegasPassengers, vegasGroups),
+  mapBundle('tokyo', tokyo, tokyoPassengers, tokyoGroups)
 ]
 export const { generateFares, validateFare } = kiteBay
 

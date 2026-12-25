@@ -22,8 +22,9 @@ export class City {
     this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
     this.shortcuts = def.shortcuts || [];
     this.rand = rng(def.seed ?? 1977);
-    this.buildGraph(); this.strip = this.theme === 'neon' ? this.findStrip(def.destinations || []) : -1; this.resorts = []; this.motels = [];
+    this.buildGraph(); this.strip = THEMES[this.theme].boulevard ? this.findStrip(def.destinations || []) : -1; this.resorts = []; this.motels = []; this.alleys = [];
     this.landmarks = THEMES[this.theme].landmarks ? this.placeLandmarks(def.destinations || [], THEMES[this.theme].landmarks) : [];
+    this.rail = this.theme === 'tokyo' ? this.layRail() : null;
     for (const r of def.ramps || []) this.roadRamp(r);
     for (let j = 0; j < this.Z.length - 1; j++) for (let i = 0; i < this.X.length - 1; i++) this.block(i, j);
   }
@@ -146,6 +147,7 @@ export class City {
     const set = this.def.blocks?.[j]?.[i]; if (set) return set;
     if (this.theme === 'desert') return this.desertKind(i, j);
     if (this.theme === 'neon') return this.neonKind(i, j);
+    if (this.theme === 'tokyo') return this.tokyoKind(i, j);
     const R = this.rand, c = [this.H[j][i], this.H[j][i + 1], this.H[j + 1][i], this.H[j + 1][i + 1]], drop = Math.max(...c) - Math.min(...c);
     const b = this.blockRect(i, j), cut = this.blocksShortcut(b.x0, b.x1, b.z0, b.z1), r = R();
     if (cut) return 'mid';
@@ -163,7 +165,8 @@ export class City {
     const tree = (x, z) => this.trees.push({ x, z, s: R.range(0.9, 1.5) });
     (this.kinds ||= []).push({ i, j, kind });
     const tall = this.heights[kind];
-    for (const l of this.landmarks) if (l.i === i && l.j === j) this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark');
+    for (const l of this.landmarks) if (l.i === i && l.j === j) { const d = l.kind === 'shrine' ? l.z1 - l.z0 : 0, a = l.sz < 0 ? 0.02 : 0.42; if (d) this.addBox(l.x0 + 2, l.x1 - 2, l.z0 + d * a, l.z0 + d * (a + 0.56), l.h, 'landmark'); else this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark'); }   // a shrine's forecourt stays open
+    if (this.theme === 'tokyo' && this.tokyoBlock(kind, i, j, { x0, x1, z0, z1, mx, mz }, R, tree)) return;
     if (this.theme === 'neon' && this.neonBlock(kind, i, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
     if (this.theme !== 'coast' && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
     if (tall) {                                           // lots with drivable alleys between
@@ -200,7 +203,7 @@ export class City {
   // ---- desert blocks: low, open in the middle, homes and fields further out ----
   /** The corner of a block beside each destination that has a landmark. Kept clear of everything else. */
   placeLandmarks(destinations, kinds) {
-    const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4], wheel: [74, 18, 1.6], chapel: [15, 22, 7], fountain: [44, 44, 0.7] };
+    const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4], wheel: [74, 18, 1.6], chapel: [15, 22, 7], fountain: [44, 44, 0.7], shrine: [30, 40, 7], mast: [30, 30, 9], arcade: [34, 26, 27] };
     for (const d of destinations) {
       const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node || !kinds.includes(kind)) continue;
       const sx = node.i === this.X.length - 1 ? -1 : 1, sz = node.j === 0 ? 1 : -1, [w, l, h] = S[kind], a = d.x + sx * (o + 3), b = d.z + sz * (o + 3);
@@ -288,6 +291,61 @@ export class City {
     this.addSolid(Object.assign(r.sign, { x0: r.sign.x - 1.1, x1: r.sign.x + 1.1, z0: r.sign.z - 2.6, z1: r.sign.z + 2.6, y0: this.height(r.sign.x, r.sign.z) - 1, y1: this.height(r.sign.x, r.sign.z) + 24, kind: 'pylon' }));
     const yard = west ? x0 + 36 : x1 - 36; for (let k = 0; k < 24; k++) if (R() < 0.55) this.parked.push({ x: yard, z: z0 + 14 + k * 5.4, yaw: west ? Math.PI / 2 : -Math.PI / 2 }); for (let k = 0; k < 6; k++) tree(west ? x1 - 23 : x0 + 23, z0 + 8 + k * 9 + (k > 2 ? d - 61 : 0));
     this.resorts.push(r); return true;
+  }
+
+  // ---- tokyo blocks: narrow buildings shoulder to shoulder round the edge, lanes through the middle ----
+  /** An elevated railway over the middle of one column of blocks, clear of every crossing, stop and shortcut.
+   * @returns {{i, x, half, legs}} or null if no column will do. Only its legs are solid; the deck is well above any jump. */
+  layRail() {
+    const n = this.X.length - 1, free = (i) => i >= 0 && i < n && !this.shortcuts.some((s) => { const m = (this.X[i].at + this.X[i + 1].at) / 2; return (s.from.x - m) * (s.to.x - m) < 0; });
+    const i = [this.strip + 1, this.strip - 2, this.strip + 2, this.strip - 3].find(free); if (i === undefined) return null;
+    const x = (this.X[i].at + this.X[i + 1].at) / 2, legs = [], half = 5;
+    for (let j = 0; j < this.Z.length - 1; j++) {
+      const b = this.blockRect(i, j), L = b.z1 - b.z0; if (L < 40) return null;
+      for (let k = 0; k < 7; k++) for (const s of [-1, 1]) legs.push([x + s * (half + 0.6), b.z0 + 8 + ((L - 16) * k) / 6]);
+    }
+    for (const [a, c] of legs) { const y = this.height(a, c); this.addSolid({ x0: a - 0.6, x1: a + 0.6, z0: c - 0.6, z1: c + 0.6, y0: y - 1, y1: y + 9, kind: 'leg' }); }
+    return { i, x, half, legs };
+  }
+  tokyoKind(i, j) {
+    const r = this.rand(), nx = this.X.length - 1, nz = this.Z.length - 1, south = (j + 0.5) / nz, d = Math.hypot((i + 0.5) / nx - 0.5, ((j + 0.5) / nz - 0.5) * 0.7), b = this.blockRect(i, j), own = this.landmarks.filter((l) => l.i === i && l.j === j), H = this.H, c = [H[j][i], H[j][i + 1], H[j + 1][i], H[j + 1][i + 1]];
+    if (own.some((l) => l.kind === 'shrine' || l.kind === 'mast')) return 'garden';
+    const main = south < 0.62 ? 'denki' : 'ginza'; if (i === this.strip - 1 || i === this.strip) return main;
+    if (this.rail?.i === i) return r < 0.3 ? 'tower' : r < 0.6 ? main : 'mid';
+    if (this.blocksShortcut(b.x0, b.x1, b.z0, b.z1)) return 'mid';
+    if (r < 0.1 && !own.length && Math.max(...c) - Math.min(...c) <= 9) return 'deck';
+    if (d < 0.32) return r < 0.42 ? 'tower' : r < 0.76 ? main : 'yokocho';
+    return r < 0.52 ? 'mid' : r < 0.7 ? 'yokocho' : r < 0.86 ? 'tower' : r < 0.95 ? 'garden' : 'lot';
+  }
+  /** @returns true if it filled the block. Lanes to hang lanterns over are left in `alleys`. */
+  tokyoBlock(kind, i, j, { x0, x1, z0, z1, mx, mz }, R, tree) {
+    const free = (a, b, c, e, gap = 4) => !this.blocksShortcut(a, b, c, e) && !this.landmarks.some((l) => a < l.x1 + gap && b > l.x0 - gap && c < l.z1 + gap && e > l.z0 - gap);
+    const put = (a, b, c, e, h, tone) => (free(a, b, c, e) ? this.addBox(a, b, c, e, h, 'building', tone) : null), rail = this.rail?.i === i, ALLEY = rail ? 8 : 5.5;
+    /** Uneven widths from a to b. `use(from, to)` gets each. */
+    const split = (a, b, [lo, hi], use) => { for (let s = a; s < b - 1;) { let w = R.range(lo, hi); if (b - s - w < lo) w = b - s; use(s, s + w); s += w + 0.4; } };
+    if (kind === 'garden') {
+      for (let k = 0; k < 60; k++) { const x = R.range(x0, x1), z = R.range(z0, z1), s = R(); if (Math.abs(x - mx) > 7 && Math.abs(z - mz) > 7 && free(x - 1, x + 1, z - 1, z + 1)) this.trees.push({ x, z, s: 0.9 + s * 0.6, blossom: s < 0.4 }); }
+      return true;
+    }
+    if (kind === 'yokocho') {                             // two-storey bars in rows, a lane of lanterns between each pair
+      const rows = 6, lane = 8.5, D = (z1 - z0 - lane * (rows - 1)) / rows;
+      for (let k = 0; k < rows; k++) {
+        const c = z0 + k * (D + lane);
+        for (const [a, b] of [[x0, mx - 5], [mx + 5, x1]]) split(a, b, [9, 16], (s, e) => { const o = put(s, e, c, c + D, R.range(5.4, 9.5), R()); if (o) o.fronts = [s === x0 ? 1 : 0, e > x1 - 0.1 ? 1 : 0, 1, 1]; });
+        if (k < rows - 1) this.alleys.push({ x0, x1, z0: c + D, z1: c + D + lane });
+      }
+      return true;
+    }
+    const plan = { denki: { w: [11, 21], h: [20, 50], d: 20, in: [28, 58] }, ginza: { w: [22, 38], h: [26, 46], d: 24, in: [30, 52] }, mid: { w: [12, 22], h: [12, 32], d: 18, in: [14, 38] }, tower: { w: [26, 42], h: [30, 58], d: 24, in: [74, 126] } }[kind]; if (!plan) return false;
+    const { d: D } = plan, tall = () => R.range(...plan.h);
+    for (const [c, e] of [[z0, z0 + D], [z1 - D, z1]]) for (const [a, b] of [[x0, mx - ALLEY], [mx + ALLEY, x1]]) split(a, b, plan.w, (s, t) => put(s, t, c, e, tall(), R()));
+    for (const [a, b] of [[x0, x0 + D], [x1 - D, x1]]) for (const [c, e] of [[z0 + D + 0.4, mz - 5.5], [mz + 5.5, z1 - D - 0.4]]) split(c, e, plan.w, (s, t) => put(a, b, s, t, tall(), R()));
+    const g = 9, hx = (x1 - x0) / 2 - D - g, hz = (z1 - z0) / 2 - D - g;   // four more in the yard, with a lane all round and a cross through the middle
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const a = mx + sx * ALLEY, b = mx + sx * hx, c = mz + sz * 5.5, e = mz + sz * hz, h = R.range(...plan.in), tone = R(), o = [Math.min(a, b), Math.max(a, b), Math.min(c, e), Math.max(c, e)];
+      if (put(...o, h, tone) && h > 70) this.addBox(o[0] + 6, o[1] - 6, o[2] + 6, o[3] - 6, h * 1.14, 'building', tone);
+    }
+    return true;
   }
 
   // ---- roads ----

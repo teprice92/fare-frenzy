@@ -31,10 +31,19 @@ const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
 /** Vertex-coloured arrows are lit signs: part of their own colour shines whatever the sun does. */
 const glowOwn = (m, power) => { m.customProgramCacheKey = () => `arrow ${power}`; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${power.toFixed(2)};`); }; };
+/** The Tokyo arrow is an LED billboard: its white lamps show chevrons running to the tip (model +x) in the map's colour, the two neon borders stay on. */
+const ledFace = (m, color, time) => {
+  m.customProgramCacheKey = () => 'arrow led'; m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = time; s.uniforms.uTint = { value: new THREE.Color(color) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLed = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLed; uniform float uTime; uniform vec3 uTint;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float lamp = step(.95, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))), f = fract((vLed.x + abs(vLed.z) * .8) * 1.5 - uTime * 1.1), on = smoothstep(0., .08, f) * (1. - smoothstep(.5, .58, f));
+        vec3 c = mix(diffuseColor.rgb * 1.35, mix(uTint * .32, vec3(1.) + uTint * 1.1, on), lamp); totalEmissiveRadiance += c; diffuseColor.rgb *= .25; }`);
+  };
+};
 
 export class Arrow {
   constructor(conf = {}) {
-    this.group = new THREE.Group(); this.spin = new THREE.Group(); this.group.add(this.spin); this.group.visible = false; this.yaw = 0;
+    this.group = new THREE.Group(); this.spin = new THREE.Group(); this.group.add(this.spin); this.group.visible = false; this.yaw = 0; this.clock = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // Drawn after the world on a cleared depth buffer, so no building, beam or hill ever covers it.
     const first = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }));
     first.renderOrder = 19; first.frustumCulled = false; first.onBeforeRender = (r) => r.clearDepth(); this.group.add(first);
@@ -53,7 +62,7 @@ export class Arrow {
     try {
       const scene = await loadModel(asset); if (this.gone) return; const g = new THREE.Group(), b = new THREE.Box3().setFromObject(scene), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
       scene.position.sub(c); g.add(scene); g.rotation.y = TURN[front] ?? 0; const k = 2.2 / Math.max(size.x, size.z); g.scale.setScalar(k);
-      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#000000' : color, emissiveIntensity: 0.4 }); if (vc) glowOwn(o.material, style === 'neon' ? 1.7 : 0.45); } });
+      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#000000' : color, emissiveIntensity: 0.4 }); if (vc && style === 'tokyo') ledFace(o.material, color || '#65dbff', this.clock); else if (vc) glowOwn(o.material, style === 'neon' ? 1.7 : 0.45); } });
       const w = new THREE.Group(); w.add(g); this.use(w);
     } catch (e) { console.warn(`[fare-frenzy] arrow model not loaded, using the built-in one: ${e.message}`); }
   }
@@ -62,7 +71,7 @@ export class Arrow {
   update(camera, car, target, dt, time) {
     // Inside the zone a bearing means nothing and would only spin: the HUD says STOP HERE instead.
     const on = !!target && Math.hypot(target.x - car.x, target.z - car.z) > (target.radius || 0);
-    this.group.visible = on; if (!on) return;
+    this.group.visible = on; if (!on) return; if (!this.still) this.clock.value = time;
     const cam = Math.atan2(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]);
     const want = Math.atan2(target.x - car.x, target.z - car.z) - cam;
     this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-12 * dt));

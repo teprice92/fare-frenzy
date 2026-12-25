@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
 import { Quads } from './geo.js';
-import { LightMap, neonDress, SPILL, tubesOf } from './neon.js';
+import { LightMap, neonDress, SMEAR, SPILL, tubesOf } from './neon.js';
 import { THEMES, visualOf } from './look.js';
 import { Street } from './street.js';
+import { Rain, tokyoDress, WET } from './tokyo.js';
 
 const C = (h) => new THREE.Color(h);
 const mixed = (a, b, t) => C(a).lerp(C(b), t);
@@ -21,20 +22,34 @@ const GLOSS = `
 const STARS = `c += uHaze * .75 * exp(-max(d.y, 0.) * 9.); c += uTint * (smoothstep(.99955, .9997, s) * 1.6 + pow(s, 260.) * .16 + pow(s, 14.) * .04);
         if (d.y > .05) { vec3 q = d * 170., i = floor(q); float r = rnd(i.xy + i.z * 17.3), z = length(fract(q) - .5); c += vec3(.8, .88, 1.) * step(.985, r) * smoothstep(.42, .05, z) * (.4 + 60. * (r - .985)) * smoothstep(.05, .3, d.y) * (.8 + .2 * sin(uTime * 2. + r * 9e3)); }`;
 
+/** Rain: no moon and no stars, only low cloud lit from below by the city. */
+const CLOUDED = 'c += uHaze * (.85 * exp(-max(d.y, 0.) * 5.) + .12);';
+/** Rented floor by floor: some dark, some lit from end to end in one colour, brighter near the street. */
+const FLOORS = `
+            { float story = rnd(vec2(floor(p.y), floor(seed * 83.))), shop = smoothstep(30., 8., h) * step(.5, street), on = step(mix(.62, .3, shop), story); vec3 tube = story > .9 ? vShop * 2.6 : story > .72 ? vec3(.72, .88, 1.) : vec3(1., .8, .56);
+              glow = mix(glow * step(.12, story), glass * tube * (.42 + .5 * tone) * mix(.55, 1.05, shop) * smoothstep(1100., 300., distance(cameraPosition, vW)), on * step(.16, rnd(floor(p) * 2.3 + seed * 19.)) * sharp); }`;
+
 export class CityView {
   constructor(city) {
-    this.city = city; this.group = new THREE.Group(); this.desert = city.theme !== 'coast'; this.night = !!THEMES[city.theme].night; this.wave = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const v = this.visual = visualOf(city.def);
+    this.city = city; this.group = new THREE.Group(); this.desert = city.theme !== 'coast'; this.night = !!THEMES[city.theme].night; this.wet = !!THEMES[city.theme].rain; this.dense = city.theme === 'tokyo'; this.wave = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const v = this.visual = visualOf(city.def);
     this.sky = { value: C(v.sky) }; this.haze = { value: C(v.fog) }; this.sunDir = { value: new THREE.Vector3(95, 150, 70).normalize() };
     const road = C(v.road), walk = C(v.sidewalk);
     this.col = { road, cross: road.clone().multiplyScalar(1.07), walk, kerb: mixed(v.sidewalk, '#ffffff', 0.35), fill: walk.clone().multiplyScalar(0.8), park: C('#7fae5c'), plaza: mixed(v.sidewalk, '#f0c890', 0.4), lot: road.clone().multiplyScalar(1.25), shore: C('#ecd59c'), line: C('#f1ecdd'), yellow: C('#ffc021'), cut: mixed(v.road, '#a07850', 0.45), cliff: C('#a08a70') };
     if (this.desert) { const sand = mixed(v.sidewalk, '#c07f4c', 0.42), dirt = sand.clone().multiplyScalar(0.86); Object.assign(this.col, { sand, shore: sand, park: sand, fill: dirt, homes: sand.clone().multiplyScalar(0.94), farm: mixed(v.sidewalk, '#7d5233', 0.7) }); }
-    if (this.night) { this.sunDir.value.set(0.36, 0.27, 0.9).normalize(); this.light = new LightMap(city.bounds); const sand = mixed(v.sidewalk, '#6b5a6e', 0.5); Object.assign(this.col, { sand, shore: sand, park: sand, fill: walk.clone().multiplyScalar(0.7), homes: sand.clone().multiplyScalar(0.85), plaza: walk, resort: walk.clone().multiplyScalar(0.9), garden: mixed(v.sidewalk, '#3f6b58', 0.5), motel: road.clone().multiplyScalar(2.6), lot: road.clone().multiplyScalar(2.6), road: road.clone().multiplyScalar(2.2), cross: road.clone().multiplyScalar(2.35), line: C('#d9d6e6'), yellow: C('#e0a530') }); }
+    if (this.night) { this.sunDir.value.set(0.36, 0.27, 0.9).normalize(); this.light = new LightMap(city.bounds); if (this.wet) this.light.mirror = new LightMap(city.bounds); const sand = mixed(v.sidewalk, '#6b5a6e', 0.5); Object.assign(this.col, { sand, shore: sand, park: sand, fill: walk.clone().multiplyScalar(0.7), homes: sand.clone().multiplyScalar(0.85), plaza: walk, resort: walk.clone().multiplyScalar(0.9), garden: mixed(v.sidewalk, '#3f6b58', 0.5), motel: road.clone().multiplyScalar(2.6), lot: road.clone().multiplyScalar(2.6), road: road.clone().multiplyScalar(2.2), cross: road.clone().multiplyScalar(2.35), line: C('#d9d6e6'), yellow: C('#e0a530') }); }
+    if (this.dense) { const lane = road.clone().multiplyScalar(1.7), earth = mixed(v.sidewalk, '#2c5044', 0.6); Object.assign(this.col, { road: road.clone().multiplyScalar(1.45), cross: road.clone().multiplyScalar(1.55), lot: lane, fill: lane, garden: earth, shore: walk, kerb: mixed(v.sidewalk, '#ffffff', 0.25), line: C('#cfd9ea') }); }
     this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
     this.street = new Street(city, v, this.light); this.group.add(this.street.group);
-    if (this.desert) this.open();
-    if (this.night) { this.dress = neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); }
+    if (this.desert && !this.dense) this.open();
+    if (this.night) {
+      const many = (geo, list, material = this.street.flat, shadow = true) => this.street.many(geo, list, material, shadow);
+      this.dress = this.dense ? tokyoDress(city, v, this.light, this.wave, this.still, this.haze, many) : neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); this.light.mirror?.bake(true);
+    }
+    if (this.dense) this.apron();
+    if (this.wet) for (const o of this.group.children) if (o.material?.customProgramCacheKey?.().startsWith('ground')) o.renderOrder = 1;   // wet asphalt is the dearest surface here: after the buildings, so only what shows is shaded
+    if (this.wet && !this.still) { this.rain = new Rain(this.light); this.group.add(this.rain.mesh); }
   }
-  update(sim, camera) { this.dome.position.copy(camera.position); if (!this.still || !this.night) this.wave.value = sim.time; this.street.update(sim); this.dress?.update(sim.time); }
+  update(sim, camera) { this.dome.position.copy(camera.position); if (!this.still || !this.night) this.wave.value = sim.time; this.street.update(sim); this.dress?.update(sim.time); this.rain?.update(sim.time, camera); }
 
   /** Asphalt grain, paving joints and mown grass, from world position. No textures to download. */
   groundMaterial(options = {}) {
@@ -49,10 +64,11 @@ export class CityView {
           else if (k == ${GRASS}) t = .78 + wide * .35 + (noise(p * 9.) - .5) * .22 * near;
           else if (k == ${SAND}) t = .8 + wide * .34 + (noise(p * 5.) - .5) * .12 * near - .22 * smoothstep(.8, .9, noise(p * 3.1)) * near;
           else if (k == ${FIELD}) { float row = abs(fract(p.x / 2.6) - .5) * 2., w = clamp(fwidth(p.x) * .8, 0., 1.), leaf = mix(smoothstep(.45, .7, row + (noise(p * 2.3) - .5) * .5), .42, smoothstep(.25, .8, w)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .36, .11), leaf * .85); t = .85 + wide * .3; }
-          diffuseColor.rgb *= t;${this.night ? GLOSS : ''} }`);
+          diffuseColor.rgb *= t;${this.wet ? WET(ROAD, PAINT) : this.night ? GLOSS : ''} }`);
       if (this.night) { Object.assign(s.uniforms, this.light.uniforms()); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SPILL}`); }
+      if (this.wet) { s.uniforms.uTime = this.wave; s.uniforms.uHaze = this.haze; s.fragmentShader = s.fragmentShader.replace(SPILL, `${SPILL} ${SMEAR} uniform float uTime; uniform vec3 uHaze;`); }
     };
-    m.customProgramCacheKey = () => `ground ${this.night}`;
+    m.customProgramCacheKey = () => `ground ${this.night} ${this.wet}`;
     return m;
   }
 
@@ -76,7 +92,7 @@ export class CityView {
       const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0];
       const kind = kinds.get(`${i},${j}`);
       const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'kerb' || kz === 'kerb' ? COL.kerb : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
-      const surface = col === COL.shore ? (this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park ? GRASS : FILL;
+      const surface = this.dense && col === COL.garden ? GRASS : col === COL.shore ? (this.dense ? FILL : this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park ? GRASS : FILL;
       const v = (x, z) => [x, city.height(x, z), z];
       q.add(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0), col, surface);
     }
@@ -108,6 +124,7 @@ export class CityView {
         }
       }
     }
+    if (this.dense) this.scramble(q, h);
     // Shortcut lanes: worn dirt between chevrons, so they read as drivable.
     for (const s of city.shortcuts) {
       const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len, w = s.width / 2;
@@ -118,10 +135,18 @@ export class CityView {
     const m = q.mesh(this.groundMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; this.group.add(m);
   }
 
+  /** Diagonal crossings where the boulevard meets a destination. */
+  scramble(q, h) {
+    const { city, col: COL } = this, r = city.X[0].width / 2 - 2, u = Math.SQRT1_2;
+    for (const d of city.def.destinations || []) if (d.x === city.X[city.strip].at) for (const s of [-1, 1]) for (let t = -r * 1.3; t <= r * 1.3; t += 1.5) {
+      if (s < 0 && Math.abs(t) < 3) continue; const at = (a, b) => h(d.x + (a - s * b) * u, d.z + (a * s + b) * u, 0.036); q.add(at(t - 0.36, -1.9), at(t - 0.36, 1.9), at(t + 0.36, 1.9), at(t + 0.36, -1.9), COL.line, PAINT);
+    }
+  }
+
   /** One draw call for every building. The facade is worked out per pixel: shop front, windows in one of four styles, roof. */
   buildings() {
     const { city, visual: v } = this, list = city.boxes.filter((o) => o.kind !== 'landmark'), mat = new THREE.MeshLambertMaterial(), uniforms = { uSky: this.sky, uHaze: this.haze, uSun: this.sunDir, ...(this.night ? this.light.uniforms() : {}) }, { night } = this;
-    mat.customProgramCacheKey = () => `facade ${night}`; mat.onBeforeCompile = (s) => {
+    mat.customProgramCacheKey = () => `facade ${night} ${this.dense}`; mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         attribute vec4 aBox, aGround, aStreet, aInfo; attribute vec3 aShop; varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo;`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -148,7 +173,7 @@ export class CityView {
             pane *= .72 + .28 * smoothstep(r.z, r.w, 1. - f.y * .6);
             diffuseColor.rgb = mix(wall, wall * .55 + .35, frame * .7); diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
             ${night ? `float lit = step(style == 2 ? .5 : .58, rnd(floor(p) * 1.7 + seed * 37.)), tone = rnd(floor(p) * 3.1 + seed * 13.); vec3 lamp = mix(vec3(1., .66, .34), vec3(.62, .76, 1.), step(.86, tone)) * (.35 + .75 * tone) * lit * (.65 + .35 * f.y);
-            glow += glass * mix(vec3(.3, .22, .15), lamp, sharp) * smoothstep(1100., 300., distance(cameraPosition, vW));` : ''}
+            glow += glass * mix(vec3(.3, .22, .15), lamp, sharp) * smoothstep(1100., 300., distance(cameraPosition, vW));${this.dense ? FLOORS : ''}` : ''}
             glint = glass * pow(max(dot(reflect(-eye, vN), uSun), 0.), 60.);
             if (street > .5 && h < 4.5) {                       // shop front
               float bays = max(1., floor(len / 5.2 + .5)), b = s / len * bays, x = fract(b), wx = px.x / (len / bays) + 1e-4, door = step(.62, rnd(vec2(floor(b), seed * 53.)));
@@ -177,7 +202,7 @@ export class CityView {
     geo.deleteAttribute('uv'); const aBox = att('aBox', 4), aGround = att('aGround', 4), aStreet = att('aStreet', 4), aInfo = att('aInfo', 4), aShop = att('aShop', 3), walls = v.buildingPalette.map(C), shops = v.signPalette.map(C), tubes = night ? tubesOf(v) : [];
     list.forEach((o, i) => {
       M.makeScale(o.x1 - o.x0, o.y1 - o.y0, o.z1 - o.z0).setPosition((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2); mesh.setMatrixAt(i, M);
-      const kind = { building: 0, deck: 1, bridge: 2, home: 4, barn: 5, hotel: 0, hall: 6, motel: 7 }[o.kind] ?? 3, tall = o.y1 - o.y0 > 34, f = city.faces(o);
+      const kind = { building: 0, deck: 1, bridge: 2, home: 4, barn: 5, hotel: 0, hall: 6, motel: 7 }[o.kind] ?? 3, tall = o.y1 - o.y0 > 34, f = o.fronts || city.faces(o);
       c.copy(o.kind === 'deck' ? C('#b4b8bd') : o.kind === 'monument' ? C('#fff3d6') : o.kind === 'barn' ? C(v.signPalette[0]).lerp(C('#ffffff'), 0.12) : walls[Math.floor(o.tone * walls.length * 0.999)]).multiplyScalar(0.88 + ((o.tone * 37) % 1) * 0.16); mesh.setColorAt(i, c);
       aBox.setXYZW(i, o.x0, o.z0, o.x1, o.z1); aGround.setXYZW(i, city.height(o.x0, o.z0), city.height(o.x1, o.z0), city.height(o.x0, o.z1), city.height(o.x1, o.z1)); aStreet.setXYZW(i, ...f);
       aInfo.setXYZW(i, (o.tone * 61) % 1, o.y1, kind, night ? (o.kind === 'hotel' ? 4 : 3) : this.desert ? 2 : tall && (o.tone * 13) % 1 < 0.6 ? 1 : 0); c.copy(shops[Math.floor(((o.tone * 101) % 1) * shops.length)]); if (o.kind === 'hotel' || o.kind === 'hall') c.copy(tubes[Math.floor(o.tone * 97) % tubes.length]); aShop.setXYZ(i, c.r, c.g, c.b);
@@ -218,7 +243,7 @@ export class CityView {
       void main() {
         vec3 d = normalize(v); vec3 c = mix(uHaze, uSky, pow(smoothstep(-.02, .5, d.y), .75)); c = mix(c, uSky * .72, smoothstep(.45, 1., d.y));
         if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.6 + uTime * .004; float n = noise(p) * .5 + noise(p * 2.1 + 3.) * .27 + noise(p * 4.3 + 7.) * .15 + noise(p * 9.) * .08, k = smoothstep(.52, .78, n) * smoothstep(.015, .16, d.y); c = mix(c, ${this.night ? 'uHaze * mix(.7, 1.5, smoothstep(.5, .85, n))' : 'mix(uHaze * .82, vec3(1.02), smoothstep(.5, .85, n + d.y * .15))'}, k * .82 * uCloud); }
-        float s = max(dot(d, uSun), 0.); ${this.night ? STARS : 'c += uTint * (pow(s, 900.) * 6. + pow(s, 12.) * .16);'} gl_FragColor = vec4(c, 1.);
+        float s = max(dot(d, uSun), 0.); ${this.wet ? CLOUDED : this.night ? STARS : 'c += uTint * (pow(s, 900.) * 6. + pow(s, 12.) * .16);'} gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` })); this.dome.renderOrder = 5; /* after the city, so only open sky is shaded */ this.dome.frustumCulled = false; this.group.add(this.dome);
@@ -233,6 +258,14 @@ export class CityView {
     const hills = new Quads(), far = C(this.visual.fog).lerp(C(this.visual.sky), 0.4).multiply(C('#a9c9c0')), pale = far.clone().lerp(C(this.visual.fog), 0.6), N = 96;
     const ridge = (r, tall, seed, col) => { const y = (k) => { const a = (k % N) / N * Math.PI * 2; return -5 + tall * Math.max(0, 0.35 + 0.4 * Math.sin(a * 3 + seed) + 0.25 * Math.sin(a * 7 + seed * 2) + 0.12 * Math.sin(a * 17 + seed * 3)); }; for (let k = 0; k < N; k++) { const p = (i, up) => [Math.cos(i / N * Math.PI * 2) * r, up, Math.sin(i / N * Math.PI * 2) * r]; hills.add(p(k, -6), p(k + 1, -6), p(k + 1, y(k + 1)), p(k, y(k)), col); } };
     ridge(2800, 230, 1, pale); ridge(2400, 130, 4, far); this.group.add(hills.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
+  }
+
+  /** A big city goes on past the edge of the map: paved ground, and a wall to stop at. The towers are in tokyo.js. */
+  apron() {
+    const B = this.city.bounds, q = new Quads(), W = new Quads(), far = 700, { city, col } = this, wall = C('#4a566c'), cap = C('#7f8ea8');
+    const run = (ax, az, bx, bz, ox, oz) => { const n = 40; for (let k = 0; k < n; k++) { const p = (t, e, up) => { const x = ax + ((bx - ax) * t) / n, z = az + ((bz - az) * t) / n; return [x + ox * e, city.height(x, z) + up, z + oz * e]; }; q.add(p(k, 0, 0), p(k, far, 0), p(k + 1, far, 0), p(k + 1, 0, 0), col.fill, FILL); W.add(p(k, 0, -0.5), p(k + 1, 0, -0.5), p(k + 1, 0, 1.15), p(k, 0, 1.15), wall); W.add(p(k, 0, 1.15), p(k + 1, 0, 1.15), p(k + 1, 0.5, 1.15), p(k, 0.5, 1.15), cap); } };
+    run(B.x0, B.z0, B.x1, B.z0, 0, -1); run(B.x0, B.z1, B.x1, B.z1, 0, 1); run(B.x0, B.z0, B.x0, B.z1, -1, 0); run(B.x1, B.z0, B.x1, B.z1, 1, 0);
+    this.group.add(q.mesh(this.groundMaterial()), W.mesh(this.street.lit));
   }
 
   /** Desert: land to the horizon, homes' roofs, poles and wires, landmarks. */

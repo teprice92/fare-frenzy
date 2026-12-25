@@ -6,7 +6,7 @@ import * as content from '../src/content/index.js'
 const [florence, bay] = content.maps
 
 test('title order, legacy exports and independent gateway bundles', () => {
-  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas'])
+  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas', 'tokyo'])
   assert.equal(content.validateContent(), true)
   for (const m of content.maps) {
     assert.equal(m.validateContent(), true)

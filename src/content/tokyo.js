@@ -1,0 +1,88 @@
+import { arrowThemes } from './city.js'
+import { passengers } from './passengers.js'
+import { groups } from './fares.js'
+
+const grid = {
+  origin: -800, spacing: 200, width: 32, lanes: 4,
+  columnHeights: [4, 4, 1, 0, 0, 1, 2, 4, 4],
+  rowHeights: [0, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+function point(address) {
+  const [c, r] = [...address].map(Number)
+  return { x: grid.origin + c * grid.spacing, z: grid.origin + r * grid.spacing,
+    y: grid.columnHeights[c] + grid.rowHeights[r] }
+}
+
+// Billboard order follows the night run from Akihabara to Ginza.
+const destinations = [
+  ['40','Akihabara Gate'], ['42','Bitstorm Arcade'], ['44','Rainbell Shrine'],
+  ['46','Opal Canopy'], ['48','Ginza Promenade'],
+  ['20','Copper Cat Radio'], ['60','Diode Depot'], ['80','Antenna Hill'],
+  ['11','Pocket Robot Lab'], ['31','Socket Alley'], ['51','Voltage Vault'], ['71','Pixel Pond'],
+  ['02','Solder Street'], ['22','Claw Crane Hall'], ['62','Capsule Castle'], ['82','Bass Drum Bowl'],
+  ['13','Tuner Tower'], ['33','Button Mash Club'], ['53','Mecha Mews'], ['73','Echo Booths'],
+  ['04','Cloud Koi Steps'], ['24','Paper Moon Park'], ['64','Lantern Loop'], ['84','Mistcap Station'],
+  ['15','Bento Bridge'], ['35','Glass Fan Theater'], ['55','Silk Kite Court'], ['75','Parasol Plaza'],
+  ['06','Plum Ink Lane'], ['26','Pearl Drop Salon'], ['66','Velvet Viaduct'], ['86','Starpin Suites'],
+  ['17','Lacquer Loft'], ['37','Crystal Catwalk'], ['57','Gilt Glove Gallery'], ['77','Ruby Ribbon Row'],
+  ['08','Mirror Chime Hall'], ['28','Diamond Dial'], ['68','Satin Skywalk']
+].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 }))
+
+const pickups = [
+  ['01','Radio Stair'], ['03','Tin Owl Alley'], ['05','Koi Terrace'], ['07','Silk Moon Steps'],
+  ['10','Fuse Box Row'], ['12','Button Bazaar'], ['14','Rain Drum Walk'], ['16','Plum Arch'], ['18','Ivory Court'],
+  ['21','Cable Crossing'], ['23','Rocket Claw'], ['25','Crane Garden'], ['27','Pearl Lantern'],
+  ['30','Circuit Corner'], ['32','Joystick Junction'], ['34','Bell Rope Lane'], ['36','Fan Makers Row'], ['38','Gemstone Gate'],
+  ['41','Neon Newsstand'], ['43','Shrine Steps'], ['45','Umbrella Square'], ['47','Velvet Crossing'],
+  ['50','Valve Alley'], ['52','Chiptune Steps'], ['54','Lantern Dock'], ['56','Silk Stair'], ['58','Gold Leaf Court'],
+  ['61','Coil Corner'], ['63','Rhythm Rampart'], ['65','Paper Sail Walk'], ['67','Glass Crane Lane'],
+  ['70','Signal Steps'], ['72','Token Tower'], ['74','Mistcap West'], ['76','Starfall Arch'], ['78','Ribbon Arcade'],
+  ['81','Aerial Walk'], ['83','Drumroll Row'], ['85','Parasol Gate'], ['87','Ruby Terrace']
+].map(([address, name]) => ({ id: 'stop-' + address, name, ...point(address) }))
+
+export const tokyo = {
+  name: 'Tokyo', grid, destinations, pickups, arrow: arrowThemes.tokyo,
+  visual: {
+    sky: '#060e20', fog: '#234361', sun: '#b5eaff',
+    road: '#0c1929', sidewalk: '#405368', accent: '#32efff',
+    buildingPalette: ['#193857', '#354276', '#214e65', '#493360', '#66345e', '#285279'],
+    signPalette: ['#006078', '#98205f', '#413497', '#124b92', '#772879']
+  },
+  ramps: [
+    { ...point('00'), dx: 1, dz: 0, length: 24, width: 10, rise: 5 },
+    { ...point('88'), dx: -1, dz: 0, length: 24, width: 10, rise: 5 }
+  ],
+  shortcuts: [
+    { name: 'Circuit Cut', from: point('30'), to: point('41'), width: 16 },
+    { name: 'Lantern Dash', from: point('43'), to: point('54'), width: 16 },
+    { name: 'Silk Slip', from: point('56'), to: point('47'), width: 16 }
+  ]
+}
+
+export const tokyoGroups = [
+  ['Voltage Press', '41', ['40','51','42']],
+  ['Rainbell Double Act', '43', ['44','35']],
+  ['Ginza Relay', '45', ['46','37','48','57']]
+].map(([name, at, drops], i) => ({
+  name, pickupId: 'stop-' + at,
+  stops: groups[i].stops.map(({ passengerId }, j) => ({ passengerId, destinationId: 'poi-' + drops[j] }))
+}))
+
+const localLines = {
+  mina: { pickup: 'Rain or shine, I sing at {place}!' },
+  sol: { pickup: 'Tokyo in the rain! Get me a shot of {place}!', delivery: 'Two skylines in one puddle!' },
+  kit: { pickup: 'Ginza relay! Pass the umbrella at {place}!' },
+  otto: { pickup: 'Spare parts for {place}! Keep ’em dry!', stunt: 'Turbo circuit!', collision: 'Loose screws!',
+    delivery: 'Power restored!', timeout: 'Shorted out.' },
+  rio: { pickup: 'Dance game finals at {place}!', stunt: 'Perfect step!', collision: 'Off beat!',
+    delivery: 'Top of the board!', timeout: 'Out of tokens.' },
+  suki: { pickup: 'My high score fell! {place}, quick!' },
+  wren: { pickup: 'Paper cranes over {place}! A thousand!', collision: 'Mind the folds!',
+    delivery: 'Make a wish!', timeout: 'Soggy paper.' },
+  finn: { pickup: 'Last train! {place}, please!', stunt: 'Express service!', collision: 'Signal trouble!',
+    delivery: 'Doors closing!', timeout: 'First train it is.' }
+}
+export const tokyoPassengers = passengers.map(p => ({
+  ...p, lines: { ...p.lines, ...localLines[p.id] }
+}))

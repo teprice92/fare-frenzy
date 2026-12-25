@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.6.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.7.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,52 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.7.0 Tokyo on a rainy night
+
+Tokyo is the fourth map, open from the start. Streets, stops, names and colours are content (`src/content/tokyo.js`); everything drawn on them is code, mostly `tokyo.js`. Akihabara and Ginza are place names. Every shop, sign, mast and gate is made up, with no real brands or logos.
+
+**The tokyo theme.** `themeOf` in `look.js` picks it when sky and haze are both dark and the arrow style is `tokyo`, when `city.visual.theme` is `tokyo`, or when the arrow style is `tokyo` and no colours are given. Missing colours come from `RAIN` in `look.js`. A Tokyo arrow on a daytime map does not make it night.
+
+**Layout** (`tokyoKind`, `tokyoBlock` and `layRail` in `city.js`). The boulevard is column 4, x = 0: electronics district in the north, shopping district in the south. Buildings stand shoulder to shoulder round each block, with lanes through the middle. Further out are towers up to about 140 m, two-storey bar rows with lantern lanes, gardens and parking decks. An elevated railway runs north-south at x = 300, clear of every crossing, stop and shortcut. A destination called a shrine, tower, antenna, arcade or crane hall gets that building beside it. Buildings, landmarks and railway legs are solid. Signs, gates, poles, trees, lanterns and vending machines are not.
+
+**What is drawn**
+
+| What | How |
+|---|---|
+| Rain | `Rain` in `tokyo.js`: 2600 streaks in a box that travels with the camera, one draw call, moved on the graphics card. Lit by nearby signs |
+| Wet road | `WET` in `tokyo.js`, used by the ground shader: six reads along the mirrored ray in a second light map that holds only bright things, puddles that mirror harder, and drop rings near the camera. It is not a true reflection: cars, people and buildings are not mirrored |
+| Signs | One texture of plain words. The katakana are drawn as strokes in code, so no Japanese font is needed |
+| LED screens | `Screens`: five slow patterns, no text, no hard flashes, one draw call |
+| Windows | Lit floor by floor (`FLOORS` in `cityView.js`) |
+| Edge of the map | Paved ground, a wall, and a skyline of lit towers fading into the haze |
+| Cab and people | Fine spray off the back tyres above 11 m/s, umbrellas for most pedestrians |
+
+With the system's reduced-motion setting there is no rain, and signs, screens and train hold still.
+
+**Tokyo arrow.** `arrow-tokyo` shipped in v0.3. It now works as an LED billboard: its lamps show chevrons running to the tip in the map's colour, and the neon borders stay lit (`ledFace` in `arrow.js`).
+
+**Unchanged.** `car.js`, `lean.js`, `input.js`, `sim.js`, `shift.js`, `traffic.js`, `peds.js`, `camera.js`, `money.js` and `fares.js` are byte-identical to v0.6.0. The layouts of the other three maps are pinned by tests.
+
+**Cost.** One street view per row, 1280 x 720, headless Chromium drawing in software on 4 CPU cores. Use it only to compare rows. It is not a frame rate, and no real GPU was tested.
+
+Another job was running on the machine, so this counts the CPU time of Chromium's drawing process, not the clock, and can't be compared with the tables of earlier versions.
+
+| | CPU time per frame | Draw calls | Triangles, with shadows |
+|---|---|---|---|
+| Kite Bay | 3.2 s | 272 | 934,000 |
+| Las Vegas, boulevard | 2.9 s | 287 | 829,000 |
+| Tokyo, boulevard | 5.8 s | 302 | 863,000 |
+| Tokyo, side street | 4.9 s | 280 | 832,000 |
+
+Tokyo is the heaviest map: about twice Las Vegas in software, with nearly the same draw calls and triangles, so the extra is per-pixel work. The wet road is the largest single part, about a quarter of the frame. The ground is already drawn after the buildings so that hidden road costs nothing. If a real machine is slow, first lower the six reflection reads in `WET` (`tokyo.js`), then the count in `Rain`. The automatic quality drop (bloom, resolution, shadows) works as on the other maps, and `?bloom=0` and `?shadows=0` still apply.
+
+**Worth pulling from Taylor's PC later** (project `RoadRageRemix`; from `docs/PC-PROJECT-GUIDE.md`). None of it blocks this version. Only the arrow was available here.
+
+- The Tokyo layout JSON made from OpenStreetMap, to bring the street plan closer to his Akihabara to Ginza run.
+- `/Game/Tokyo/Assets/`: his 18 Tokyo models. The game centre, vending machines, shrine and street pieces would help most. Each needs shrinking by `tools/build-models.py`. Some copy real buildings or carry real brands, which must be swapped before they go in a public repo.
+- The Tokyo neon fare ring and lantern marker, for a pickup marker per map.
+- The Tokyo cabs and passengers (Salaryman, Gamer, Madam), for the v0.8 people round.
 
 ## v0.6.0 Las Vegas at night
 
@@ -222,7 +268,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
+`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas|tokyo` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
 
 `window.FARE` is the live `Game`.
 
@@ -239,7 +285,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 | `game.js` | Screens, map switching, frame loop, events to pictures and sound |
 | `mapCard.js` | The map pictures on the title screen |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
-| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `tokyo.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
 | `look.js` | Content colours with fallbacks. No Three.js |
 | `models.js` | Loads GLBs, as text or binary |
 | `input.js`, `hud.js`, `audio.js`, `style.css`, `money.js` | Controls, overlay, synthesised sound, dollar text |
@@ -293,6 +339,19 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **To ship a new model:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` (`kite`, `chevron`) or `MODELS` (`wood`, `neon`, `tokyo`) in `arrow.js`. `asset` is a GLB path or short name and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.7.0
+
+Node and headless Chromium with software GL, 2026-12-25, on the finished Tokyo content.
+
+- `node --test tests/*.test.mjs`: 103 of 103. New in `tests/maps.test.mjs`: how the rainy theme is chosen, content without Tokyo or with a broken one, every Tokyo street at full gas and boost, clear roads and shortcuts, dense blocks, Las Vegas's layout pinned. New in `tests/looks.test.mjs`: Tokyo's fallback colours.
+- A whole bot shift on Tokyo through the browser's frame code: 70 s, two deliveries, $332.48, results, restart, pause, back to title. Nearly all frames were stepped without drawing. No page errors.
+- Maps chosen by click, menu and saved choice. Two full rounds of all four maps left geometry, texture and light counts the same. A switch to Tokyo took 1.7 s here with other work running.
+- Fallbacks in the browser: no Tokyo entry (the other three play), Tokyo without `visual` (rainy colours), the arrow file missing (built-in arrow).
+- Four maps fit the title at 1280 x 720 and 844 x 390.
+- Pictures: `docs/fare-frenzy-v07-*.png`. They use the fallback font, and scenes are staged by placing the cab. `shrine`, `railway`, `lanterns`, `tower` and `aerial` use a test camera.
+
+Not checked: the frame rate on a real GPU, phone or tablet; a person driving Tokyo; whether rain and reflections make rings, arrow and road harder to read on a real screen.
 
 ## Checked for v0.6.0
 
@@ -413,7 +472,10 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - Florence is Taylor's street plan snapped to a 200 m grid, not his exact roads: the engine only draws regular grids. His PC buildings are not used either; these are drawn in code.
 - Pitched roofs on homes and barns are only drawn. A cab that lands on one sinks to the flat top beneath.
 - The wooden arrow's tan is close to the sand and the orange fare class. The dark HUD card and STOP HERE help, but watch for it in a playtest.
-- Each map has one time of day: Florence and Kite Bay are always midday, Las Vegas always night.
+- Each map has one time of day: Florence and Kite Bay are always midday, Las Vegas always night, Tokyo always a rainy night.
 - Riders don't pick up neon colours as pedestrians do; only the headlamps, moon and sky light them.
 - Las Vegas's headlamps sit higher than real ones and cast no shadows, so their light passes through thin things.
+- Rain on Tokyo is only a look: grip is the same on every map.
+- Tokyo drives on the right, like the other maps. The PC version drives on the left.
+- Tyre smoke stays white and dry-looking in the rain.
 - No music, voices, minigames or saved scores. No service worker yet.

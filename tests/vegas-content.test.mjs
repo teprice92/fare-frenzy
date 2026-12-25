@@ -6,7 +6,7 @@ import { City } from '../src/engine/city.js'
 const vegas = content.maps.find(m => m.id === 'lasVegas')
 
 test('Vegas is selectable alongside both original maps with the shared roster and neon preset', () => {
-  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas'])
+  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas', 'tokyo'])
   assert.equal(content.city, content.maps[1].city)
   assert.equal(vegas.validateContent(), true)
   assert.equal(vegas.city.name, 'Las Vegas')

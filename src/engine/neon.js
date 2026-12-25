@@ -26,13 +26,14 @@ export class LightMap {
       const q = 1 - ((i - cx) ** 2 + (j - cz) ** 2) / (R * R); if (q <= 0) continue; const f = q * q * power, o = (j * n + i) * 3; px[o] += color.r * f; px[o + 1] += color.g * f; px[o + 2] += color.b * f;
     }
   }
-  bake() {
+  /** @param soft also keep blurrier copies, for `smear` */
+  bake(soft = false) {
     const n = this.size, d = new Uint16Array(n * n * 4), half = THREE.DataUtils.toHalfFloat, one = half(1); for (let i = 0; i < n * n; i++) { for (let c = 0; c < 3; c++) d[i * 4 + c] = half(Math.min(8, this.px[i * 3 + c])); d[i * 4 + 3] = one; }
-    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; this.map.value = t;
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; if (soft) { t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; } t.needsUpdate = true; this.map.value = t;
   }
   /** The light at a point, for things lit by a lamp of their own. */
   read(x, z, out) { const n = this.size, i = Math.floor((x - this.x) * this.k), j = Math.floor((z - this.z) * this.k), o = (j * n + i) * 3; return i < 0 || j < 0 || i >= n || j >= n ? out.setRGB(0, 0, 0) : out.setRGB(this.px[o], this.px[o + 1], this.px[o + 2]); }
-  uniforms() { return { uSpill: this.map, uArea: this.area }; }
+  uniforms() { return { uSpill: this.map, uArea: this.area, ...(this.mirror ? { uMirror: this.mirror.map } : {}) }; }
   /** Teach a material to take this light. It fades with height above the thing's own foot.
    *  @param tall metres over which it fades  @param rooted false for merged meshes, whose vertices are already in the world */
   light(material, tall = 7, rooted = true) {
@@ -48,8 +49,10 @@ export class LightMap {
     };
     material.customProgramCacheKey = () => `spill ${tall} ${rooted}`; return material;
   }
-  dispose() { this.map.value?.dispose(); }
+  dispose() { this.map.value?.dispose(); this.mirror?.dispose(); }
 }
+/** `smear` reads the map of bright things that wet ground mirrors (`light.mirror`, baked soft), the blurrier the larger `blur`. */
+export const SMEAR = 'uniform sampler2D uMirror; vec3 smear(vec2 p, float blur) { return textureLod(uMirror, (p - uArea.xy) * uArea.zw, blur).rgb; }';
 export const SPILL = 'uniform sampler2D uSpill; uniform vec4 uArea; vec3 spill(vec2 p) { return texture2D(uSpill, (p - uArea.xy) * uArea.zw).rgb; }';
 
 /** STEADY; BULBS chase along the strip; SWEEP is a glow running along it; PULSE breathes, `run` being its phase. */

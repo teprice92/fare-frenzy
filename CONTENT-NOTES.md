@@ -1,3 +1,11 @@
+# v0.7 Tokyo handoff
+
+Title order is `florence`, `kiteBay`, `lasVegas`, `tokyo`. All four start open. Unlocks remain additive. Legacy exports still target Kite Bay. Use the selected bundle’s bound validators and fare generator. Tokyo shares fare math, party composition, tiers, tips, combo, license ladder and saved progression.
+
+Use `city.arrow.style === 'tokyo'` for the Tokyo preset with the shipped arrow-tokyo model. Read haze from `city.visual.fog`. Check white billboard text and fare rings under rain and night lighting in play. Automated contrast checks cover raw colors. The first five destinations mark the flat central boulevard from electronics to shopping. Pickup names are display metadata. IDs remain local to the map.
+
+The grid and venue names are original. Later ask Taylor for the Unreal route export with units and axes, landmark and pickup anchors, wet street lighting references and cleared skyline meshes. The browser layout runs independently of those files.
+
 # v0.6 Las Vegas handoff
 
 Use the third entry in `maps` from src/content/index.js, ID `lasVegas`, display name Las Vegas. Title order stays Florence, Kite Bay, Las Vegas. All three start open. Legacy exports still target Kite Bay. Use the selected bundle’s bound fare functions. Party composition, leg lengths, tiers, tips and progression are unchanged.

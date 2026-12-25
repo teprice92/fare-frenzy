@@ -15,8 +15,16 @@ export const NIGHT = {
   buildingPalette: ['#304276', '#593675', '#23617b', '#493560', '#783968', '#344872'],
   signPalette: ['#93165f', '#134c79', '#531795', '#075563', '#831f49'],
 };
+/** And for a rainy night in a big city. */
+export const RAIN = {
+  sky: '#070d1f', fog: '#22405e', sun: '#b8e2ff', road: '#0d1828', sidewalk: '#435266', accent: '#33e6ff',
+  buildingPalette: ['#1b3856', '#354276', '#22506a', '#48345f', '#62365c', '#2a5078'],
+  signPalette: ['#006078', '#98205f', '#413497', '#124b92', '#772879'],
+};
+/** Themes that own an arrow style and a palette of their own, so a map with that arrow and no colours still looks right. */
+const BY_ARROW = { neon: NIGHT, tokyo: RAIN };
 export function visualOf(city) {
-  const v = city?.visual || {}, base = v.theme === 'neon' || (v.theme === undefined && city?.arrow?.style === 'neon') ? NIGHT : VISUAL, out = {};
+  const v = city?.visual || {}, name = v.theme === undefined ? city?.arrow?.style : v.theme, base = Object.hasOwn(BY_ARROW, name ?? '') ? BY_ARROW[name] : VISUAL, out = {};
   for (const k of Object.keys(base)) out[k] = Array.isArray(base[k]) ? list(v[k], base[k]) : hex(v[k], base[k]);
   return out;
 }
@@ -24,20 +32,22 @@ export function visualOf(city) {
 /** How a map is dressed, on top of its colours.
  * coast: sea all round, palms and leafy trees, towers. desert: open sand and mesas, cacti, porches and false fronts, homes and farms, landmarks.
  * neon: desert at night, with one boulevard of resorts, lit signs, lit windows and street light.
+ * tokyo: a rainy night in dense blocks: one boulevard from an electronics district to a shopping district, lanes of lanterns, a railway overhead.
  * `air` and `sun` are the strength of the sky's light and of the sun or moon; `haze` is where fog starts and ends, in metres. */
 export const THEMES = {
   coast: { clouds: 1, heights: { tower: [38, 95], mid: [14, 34], low: [6, 13] } },
   desert: { clouds: 0.3, heights: { tower: [13, 19], mid: [8, 13], low: [5.4, 7.6] }, landmarks: ['water', 'mission', 'court', 'windmill', 'diner'] },
-  neon: { clouds: 0.35, heights: { tower: [24, 46], mid: [11, 21], low: [5.6, 9] }, landmarks: ['wheel', 'chapel', 'fountain', 'diner'], night: true, air: 1.5, sun: 0.9, haze: [140, 1500] },
+  neon: { clouds: 0.35, heights: { tower: [24, 46], mid: [11, 21], low: [5.6, 9] }, landmarks: ['wheel', 'chapel', 'fountain', 'diner'], boulevard: true, night: true, air: 1.5, sun: 0.9, haze: [140, 1500] },
+  tokyo: { clouds: 0.9, heights: {}, landmarks: ['shrine', 'mast', 'arcade'], boulevard: true, night: true, rain: true, air: 1.35, sun: 0.55, haze: [60, 950] },
 };
-/** From content `city.visual`: `theme` if it names one, else read off the colours. A dark sky over dark haze is neon, dusty air (red well above blue) a desert, sea air a coast. */
+/** From content `city.visual`: `theme` if it names one, else read off the colours. A dark sky over dark haze is night: rainy under a `tokyo` arrow, else neon. Dusty air (red well above blue) a desert, sea air a coast. */
 export function themeOf(city) {
   const v = city?.visual, t = v?.theme; if (typeof t === 'string' && Object.hasOwn(THEMES, t)) return t;
-  const { sky, fog } = visualOf(city), sum = (h) => [1, 3, 5].reduce((a, k) => a + parseInt(h.slice(k, k + 2), 16), 0); if (sum(sky) < 240 && sum(fog) < 330) return 'neon';
+  const { sky, fog } = visualOf(city), sum = (h) => [1, 3, 5].reduce((a, k) => a + parseInt(h.slice(k, k + 2), 16), 0); if (sum(sky) < 240 && sum(fog) < 330) return city?.arrow?.style === 'tokyo' ? 'tokyo' : 'neon';
   const c = parseInt(fog.slice(1), 16); return (c >> 16) - (c & 255) > 32 ? 'desert' : 'coast';
 }
-/** Buildings the desert theme can put beside a destination: `destination.landmark` if given, else by name. */
-export const LANDMARKS = { water: /water tower/i, mission: /mission/i, court: /courthouse|clock ?tower|town hall/i, windmill: /windmill|farm|ranch|acres|cotton/i, diner: /diner|griddle|drive-in|counter|\beat\b|\bmalt\b|tacos/i, wheel: /\bwheel\b/i, chapel: /chapel/i, fountain: /fountain/i };
+/** Buildings a theme can put beside a destination: `destination.landmark` if given, else by name. */
+export const LANDMARKS = { water: /water tower/i, mission: /mission/i, court: /courthouse|clock ?tower|town hall/i, windmill: /windmill|farm|ranch|acres|cotton/i, diner: /diner|griddle|drive-in|counter|\beat\b|\bmalt\b|tacos/i, wheel: /\bwheel\b/i, chapel: /chapel/i, fountain: /fountain/i, shrine: /shrine/i, mast: /\btower\b|antenna/i, arcade: /arcade|crane hall/i };
 export function landmarkOf(d) { return Object.hasOwn(LANDMARKS, d?.landmark ?? '') ? d.landmark : Object.keys(LANDMARKS).find((k) => LANDMARKS[k].test(d?.name || '')) || null; }
 
 /** Same text, same number in 0..1. `salt` gives independent ones. */

@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { loadContent } from '../src/engine/content.js'
 import { City } from '../src/engine/city.js'
-import { NIGHT, VISUAL, lookOf, visualOf } from '../src/engine/look.js'
+import { NIGHT, RAIN, VISUAL, lookOf, visualOf } from '../src/engine/look.js'
 import { VERSION } from '../src/engine/version.js'
 
 const HEX = /^#[a-f0-9]{6}$/i
 const dir = new URL('../assets/models/', import.meta.url)
 const glb = (name) => { const b = Buffer.from(readFileSync(new URL(name, dir), 'utf8'), 'base64'); return { b, doc: JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))) } }
 
-test('version is 0.6.0', () => assert.equal(VERSION, '0.6.0'))
+test('version is 0.7.0', () => assert.equal(VERSION, '0.7.0'))
 
 test('map colours: content wins field by field, anything missing or wrong falls back', () => {
   assert.deepEqual(visualOf({}), VISUAL); assert.deepEqual(visualOf(undefined), VISUAL)
@@ -24,6 +24,12 @@ test('a neon map with colours missing falls back to night, not to a sunny day', 
   assert.deepEqual(visualOf({ arrow: { style: 'neon' } }), NIGHT); assert.deepEqual(visualOf({ visual: { theme: 'neon' } }), NIGHT)
   assert.equal(visualOf({ arrow: { style: 'neon' }, visual: { sky: '#010203', fog: 5 } }).sky, '#010203'); assert.equal(visualOf({ arrow: { style: 'neon' }, visual: { fog: 5 } }).fog, NIGHT.fog)
   for (const k of Object.keys(VISUAL)) assert.ok([NIGHT[k]].flat().every((c) => HEX.test(c)), k)
+})
+
+test('a map with the Tokyo arrow and no colours falls back to a rainy night, field by field', () => {
+  assert.deepEqual(visualOf({ arrow: { style: 'tokyo' } }), RAIN); assert.deepEqual(visualOf({ visual: { theme: 'tokyo' } }), RAIN)
+  const v = visualOf({ arrow: { style: 'tokyo' }, visual: { sky: '#010203', fog: 5, signPalette: ['nope'] } }); assert.equal(v.sky, '#010203'); assert.equal(v.fog, RAIN.fog); assert.deepEqual(v.signPalette, RAIN.signPalette)
+  for (const k of Object.keys(VISUAL)) assert.ok([RAIN[k]].flat().every((c) => HEX.test(c)), k)
 })
 
 test('riders: content colours are used, gaps are filled, and nobody changes between visits', () => {

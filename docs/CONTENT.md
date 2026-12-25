@@ -1,8 +1,8 @@
-# Fare Frenzy v0.6 content
+# Fare Frenzy v0.7 content
 
 ## Map selection
 
-Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`, `lasVegas`. All three are open on a new save. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
+Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`, `lasVegas`, `tokyo`. All four are open on a new save. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
 
 Each entry has this shape.
 
@@ -55,6 +55,14 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 - Group fares add groupName. Use stops.length for size and stops.length minus the current zero-based stop index for aboard. Start all riders together. On each intermediate drop, advance the index and update rider, destination and guidance. Keep the same timer and combo. Award no money or seconds until the final stop. Timeout even on the last leg loses the whole fare.
 - validateContent(map = city, riders = passengers, cars = traffic) checks authoring constraints. validateFare(fare) checks references against shipped data and recomputes the quote. Both return true or throw. Generation runs both automatically.
 
+## Authoring Tokyo
+
+Select `maps.find(m => m.id === 'tokyo')`. The bundle binds `tokyo`, `tokyoPassengers` and `tokyoGroups` from src/content/tokyo.js. The 9 × 9 grid has 200 m blocks and four lanes across 32 m. The flat boulevard at x = 0 runs from Akihabara Gate at z = −800 through the arcade and shrine to Ginza Promenade at +800. Keep the first five destinations in billboard order. Pickups alternate with them every 200 m.
+
+The 39 destinations, 40 pickups and inward ramps at 00 and 88 occupy separate crossings. Keep all three diagonal shortcuts clear. Pickup names are optional per map. When present, give every pickup a unique nonblank name. Continue to resolve fares by ID. Use fictional venues and shops.
+
+Use `city.visual.fog` for rainy haze and the shared road, sidewalk and sign palettes. Guidance uses `arrowThemes.tokyo` (style `tokyo`). The engine handles rain, lighting and model loading. Voltage Press, Rainbell Double Act and Ginza Relay keep the original rider order and distances of 1000, 600 and 1400 m respectively. Only dialogue, party labels and stop references change for local flavor.
+
 ## Authoring Las Vegas
 
 Edit src/content/vegas.js. The hand-authored 9 × 9 grid uses 200 m blocks and four lanes across 36 m. Column 4 at x = 0 is the Strip. Keep the first five destinations in north-to-south order for billboard copy. Four pickups alternate with them along the 1.6 km straight. The grid has 40 pickup sites and 36 destinations. Ramps face inward at 20 and 68. Stage Door and Pit Pass cut diagonally into and out of the boulevard.
@@ -101,7 +109,7 @@ Set `city.arrow` to an entry from `arrowThemes`. Each has a nonblank style strin
 | vegas | neon | arrow-neon |
 | tokyo | tokyo | arrow-tokyo |
 
-Florence, Kite Bay and Las Vegas are playable. The engine resolves shipped IDs to `assets/models/<id>.glb.b64.txt`. The built-in style or default chevron stays visible while loading or on failure. All maps share the engine-loaded `fare-marker` with a plain geometry fallback. No marker path is needed in content.
+Florence, Kite Bay, Las Vegas and Tokyo are playable. The engine resolves shipped IDs to `assets/models/<id>.glb.b64.txt`. The built-in style or default chevron stays visible while loading or on failure. All maps share the engine-loaded `fare-marker` with a plain geometry fallback. No marker path is needed in content.
 
 ## Riders and balance
 
