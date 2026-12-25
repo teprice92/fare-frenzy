@@ -8,9 +8,10 @@ import { CABS, makeCab } from './cabs.js';
 import { Chase } from './camera.js';
 import { CityView } from './cityView.js';
 import { Fx } from './fx.js';
-import { cash, Hud } from './hud.js';
+import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { newLean, stepLean } from './lean.js';
+import { cash, dollars } from './money.js';
 import { DT, IDLE, Sim } from './sim.js';
 import { clamp, damp, wrap } from './util.js';
 import { VERSION } from './version.js';
@@ -30,7 +31,7 @@ export class Game {
     this.cityView = new CityView(this.city); this.cityView.signs(content.destinations); s.add(this.cityView.group);
     this.fx = new Fx(s, this.chase.cam); this.arrow = new Arrow({ ...content.city.arrow, ...opts.arrow }); s.add(this.arrow.group);
     this.hud = new Hud($('#hud'), content); this.audio = new Audio(); this.input = new Input((k, e) => this.tap(k, e), $('#touch'));
-    this.actors = new Actors(s, this.sim); this.bot = new Bot(this.sim); this.pose = {}; this.lean = newLean();
+    this.actors = new Actors(s, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.pose = {}; this.lean = newLean();
     let saved = null; try { saved = localStorage.getItem('ff-cab'); } catch { /* private mode */ }
     this.cabId = opts.cab || saved || CABS[0].id; this.cabReady = this.setCab(CABS.find((c) => c.id === this.cabId) || CABS[0]);
     addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
@@ -56,10 +57,10 @@ export class Game {
   // ---- screens ----
   begin(mode) {
     this.mode = mode; this.sim = new Sim(this.content, { seed: this.seed(), free: mode === 'free', clock: this.opts.clock, city: this.city });
-    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.state = 'drive'; this.lastTick = 99; this.menu();
-    this.hud.bannerShow(mode === 'free' ? 'FREE DRIVE' : 'GO!', mode === 'free' ? 'No clocks. Learn the streets.' : 'Stop in a coloured ring to pick someone up', '');
+    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.state = 'drive'; this.lastTick = 99; this.menu();
+    this.hud.bannerShow(mode === 'free' ? 'FREE DRIVE' : 'GO!', mode === 'free' ? 'No clocks. Learn the streets.' : 'Stop in a coloured ring. The colour is the fare.', '');
   }
-  toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
+  toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
   items() {
     if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], [`CAB: ${(CABS.find((c) => c.id === this.cabId)?.name || 'Custom').toUpperCase()}`, () => this.cycleCab(1), (d) => this.cycleCab(d)]];
     if (this.state === 'pause') return [['RESUME', () => this.pause(false)], ['RESTART', () => this.begin(this.mode)], [this.audio.muted ? 'SOUND: OFF' : 'SOUND: ON', () => { this.audio.mute(); this.menu(); }], ['QUIT TO TITLE', () => this.toTitle()]];
@@ -71,12 +72,14 @@ export class Game {
     const items = this.items(), list = `<nav class="items">${items.map(([t], i) => `<button data-i="${i}" class="${i === this.sel ? 'sel' : ''}">${t}</button>`).join('')}</nav>`;
     const keys = this.input.offered ? '<p class="keys">Slide the left side to steer. Hold BRAKE while steering at speed, or DRIFT, to slide.</p>' : `<dl class="keys">${[['Drive', 'W S / ↑ ↓', 'RT LT'], ['Steer', 'A D / ← →', 'Left stick'], ['Drift', 'Brake + steer, or Space', 'LT + steer, or B'], ['Boost', 'Shift', 'X or RB'], ['Hop', 'E', 'A or LB'], ['Reset / pause', 'R / Esc', 'View / Menu']].map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}</dd><dd>${c}</dd></div>`).join('')}</dl>`;
     const badge = `<div class="version">v${VERSION}</div>`;
-    if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1><p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${list}${keys}</section>${badge}`;
+    if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1><p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
     else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${list}${keys}</section>${badge}`;
     else if (state === 'over') { const s = this.sim.shift; m.innerHTML = `<section class="panel over"><p class="sub">SHIFT OVER</p><div class="licence"><em>LICENSE</em><b></b></div><div class="earned">${cash(s.total)}</div><p class="sub">${s.delivered} delivered${s.lost ? `, ${s.lost} walked out` : ''}. Best combo ×${s.bestCombo}.</p>${list}</section>${badge}`; m.querySelector('.licence b').textContent = this.content.license(s.total); }
     else m.innerHTML = '';
     m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.audio.start(); items[+b.dataset.i][1](); b.blur(); }));
   }
+  /** What each ring colour pays, cheapest first. */
+  classes() { const { tiers, quote } = this.content; return `<ul class="classes" aria-label="Ring colours and lowest fares">${tiers.map((t) => `<li style="--k:${t.color}">${dollars(quote(t.minMeters).baseCents)}+</li>`).join('')}</ul>`; }
   pause(on) { if (on && this.state === 'drive') this.state = 'pause'; else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
   tap(k, e) {
     if (k === 'mute') { this.audio.mute(); if (this.state === 'pause') this.menu(); return; }
@@ -125,12 +128,13 @@ export class Game {
     if (!on) return;
     if (e.type === 'hop' || e.type === 'boost') audio.play(e.type);
     else if (e.type === 'dive') audio.play('dive');
-    else if (e.type === 'stunt') { hud.call(e.label, e.cents ? `+${cash(e.cents)}` : '+boost', e.kind); audio.play('stunt', e.combo); }
+    else if (e.type === 'stunt') { hud.call(e.label, e.cents ? `+${cash(e.cents)}${e.aboard > 1 ? ` for ${e.aboard} riders` : ''}` : '+boost', e.kind); audio.play('stunt', e.combo); }
     else if (e.type === 'comboLost' && e.combo > 1) hud.call('COMBO LOST', `×${e.combo}`, 'lost');
     else if (e.type === 'say') hud.say(e.name, e.text);
-    else if (e.type === 'pickup') audio.play('pickup');
-    else if (e.type === 'bail') { hud.bannerShow('NO FARE', `${e.fare.rider.name} walked out`, 'bad'); audio.play('bad'); this.actors.dropOff(car.x, car.z, e.fare.tier.color); }
-    else if (e.type === 'delivered') { hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)}${e.tipsCents ? ` with ${cash(e.tipsCents)} tips` : ''}`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); audio.play('cash'); this.actors.dropOff(car.x, car.z, e.fare.tier.color); }
+    else if (e.type === 'pickup') { audio.play('pickup'); if (e.fare.size > 1) hud.bannerShow(`GROUP OF ${e.fare.size}`, `${e.fare.size} stops on one clock. Paid at the last one.`, 'leg'); }
+    else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('pickup'); this.actors.dropOff(car.x, car.z, e.fare.tier.color); }
+    else if (e.type === 'bail') { hud.bannerShow('NO FARE', e.fare.size > 1 ? `${e.fare.name} walked out. The whole fare is gone.` : `${e.fare.rider.name} walked out`, 'bad'); audio.play('bad'); for (let k = 0; k < e.aboard; k++) this.actors.dropOff(car.x, car.z, e.fare.tier.color, k); }
+    else if (e.type === 'delivered') { hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); audio.play('cash'); this.actors.dropOff(car.x, car.z, e.fare.tier.color); }
     else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; audio.play('over'); this.menu(true); }
   }
 

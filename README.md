@@ -2,9 +2,9 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.1.1**, the first driveable greybox, tuned after its first playtest. Handling comes first, graphics later.
+**Version 0.2.0**, a driveable greybox with fare classes and group fares. Handling comes first, graphics later.
 
-![Drifting through Kite Bay](docs/fare-frenzy-v01-drift.png)
+![Drifting through Kite Bay](docs/fare-frenzy-v02-drift-tips.png)
 
 ## Play
 
@@ -12,7 +12,8 @@ Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and 
 
 Then open http://localhost:8000.
 
-- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (red is a short trip, green is far), then stop inside the green zone. Speedy adds 5 seconds, Normal adds 2.
+- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
+- **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **CAB:** choose the cab model with left and right.
 
@@ -30,7 +31,7 @@ Then open http://localhost:8000.
 
 Touch controls appear on phones and tablets.
 
-Drifts, jumps and close calls refill boost, and pay tips when someone is aboard. Each one in a row pays more. Hitting a car resets the combo.
+Drifts, jumps and close calls refill boost, and pay tips when someone is aboard. So does staying fast, without the boost. Each one in a row pays more. A hard crash resets the combo.
 
 ## For developers
 

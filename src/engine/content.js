@@ -1,7 +1,7 @@
 // The only gateway to src/content/. The interface is src/content/index.js, described in docs/CONTENT.md.
 // Fare maths and data belong together, so it is all or nothing: anything missing or invalid means the built-in set.
 const DATA = ['city', 'destinations', 'pickups', 'passengers', 'traffic', 'rules', 'tiers'];
-const CALLS = ['stunt', 'settle', 'license', 'generateFares'];
+const CALLS = ['stunt', 'settle', 'license', 'quote', 'generateFares'];
 
 /** @param load returns the content module; replaceable for tests. `null` asks for the built-in set. */
 export async function loadContent(load = () => import('../content/index.js')) {

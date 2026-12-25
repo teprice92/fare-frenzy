@@ -1,15 +1,10 @@
-export const tiers = [
-  ['red', 0, '#ff4040', 15],
-  ['orange', 400, '#ff9226', 13],
-  ['yellow', 800, '#ffe340', 11],
-  ['light-green', 1200, '#a6ed42', 9],
-  ['green', 1600, '#19cb68', 7]
-].map(([id, minMeters, color, radius]) => ({ id, minMeters, color, radius }))
+import { passengers } from './passengers.js'
 
 export const rules = {
   startSeconds: 60, flagCents: 5000, centsPerMeter: 20,
   boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200,
-  tips: { jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
+  speedMps: 30, speedSeconds: 2,
+  tips: { speed: 25, jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
   ratings: [
     { rating: 'Speedy', fraction: 0.5, addSeconds: 5 },
     { rating: 'Normal', fraction: 0.2, addSeconds: 2 },
@@ -20,6 +15,18 @@ export const rules = {
     [300000, 'B'], [400000, 'A'], [500000, 'S'], [1000000, 'Awesome'], [2000000, 'Crazy']
   ]
 }
+
+export const tiers = [
+  ['red', 0, '#ff4040', 15],
+  ['orange', 400, '#ff9226', 13],
+  ['yellow', 800, '#ffe340', 11],
+  ['light-green', 1200, '#a6ed42', 9],
+  ['green', 1600, '#19cb68', 7]
+].map(([id, minMeters, color, radius]) => ({
+  id, minMeters, color, radius,
+  minBaseCents: rules.flagCents + minMeters * rules.centsPerMeter,
+  spawnWeight: passengers.filter(p => p.tier === id).length
+}))
 
 function nonnegative(n, integer = false) {
   if (!Number.isFinite(n) || n < 0 || (integer && !Number.isSafeInteger(n))) {
@@ -64,3 +71,17 @@ export function license(totalCents) {
   nonnegative(totalCents, true)
   return rules.licenses.findLast(([min]) => totalCents >= min)[1]
 }
+
+// One pickup per party. Consecutive stops follow the streets in listed order.
+export const groups = [
+  { name: 'Tin Finch Press', pickupId: 'stop-32',
+    stops: [['sol','42'], ['dex','31'], ['wren','11']] },
+  { name: 'Pier Double Act', pickupId: 'stop-67',
+    stops: [['mina','77'], ['zane','75']] },
+  { name: 'Foamcrest Relay', pickupId: 'stop-78',
+    stops: [['kit','68'], ['rio','48'], ['cruz','28'], ['luz','08']] }
+].map(({ name, pickupId, stops }) => ({
+  name, pickupId, stops: stops.map(([passengerId, address]) => ({
+    passengerId, destinationId: 'poi-' + address
+  }))
+}))

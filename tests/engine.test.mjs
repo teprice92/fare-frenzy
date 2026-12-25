@@ -116,7 +116,7 @@ test('fares are restocked before they thin out', () => {
   for (let n = 0; n < 40; n++) {
     Object.assign(car, { x: shift.waiting[0].x, z: shift.waiting[0].z })
     for (let i = 0; i < 90 && !shift.fare; i++) shift.step(car, DT)
-    Object.assign(car, { x: shift.fare.goal.x, z: shift.fare.goal.z }); shift.step(car, DT)
+    while (shift.fare) { Object.assign(car, { x: shift.fare.goal.x, z: shift.fare.goal.z }); shift.step(car, DT) }
     assert.equal(shift.delivered, n + 1); assert.ok(shift.waiting.length >= 24, `${shift.waiting.length} left`)
   }
 })

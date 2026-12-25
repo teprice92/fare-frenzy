@@ -17,8 +17,8 @@ const traffic = { carsPerRoadKm: 4, maxCars: 60, spawnMin: 100, spawnMax: 350, d
 const tiers = [['red', 0, '#ff4040', 15], ['orange', 400, '#ff9226', 13], ['yellow', 800, '#ffe340', 11], ['light-green', 1200, '#a6ed42', 9], ['green', 1600, '#19cb68', 7]]
   .map(([id, minMeters, color, radius]) => ({ id, minMeters, color, radius }));
 const rules = {
-  startSeconds: 60, flagCents: 5000, centsPerMeter: 20, boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200,
-  tips: { jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
+  startSeconds: 60, flagCents: 5000, centsPerMeter: 20, boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200, speedMps: 30, speedSeconds: 2,
+  tips: { speed: 25, jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
   ratings: [{ rating: 'Speedy', fraction: 0.5, addSeconds: 5 }, { rating: 'Normal', fraction: 0.2, addSeconds: 2 }, { rating: 'Slow', fraction: 0, addSeconds: 0 }],
   licenses: [[0, 'No License'], [1, 'E'], [100000, 'D'], [200000, 'C'], [300000, 'B'], [400000, 'A'], [500000, 'S'], [1000000, 'Legend'], [2000000, 'Frenzy']],
 };
@@ -37,9 +37,17 @@ function settle({ baseCents, seconds }, remaining, tipsCents = 0, fixed = false)
   return { rating, payoutCents: baseCents + tipsCents + bonusCents, bonusCents, addSeconds: fixed ? 0 : addSeconds };
 }
 const license = (cents) => rules.licenses.findLast(([min]) => cents >= min)[1];
+const groups = [['Night Shift', 'stop-10', [['juno', '11'], ['pavel', '22'], ['ines', '33']]], ['Two for the Pier', 'stop-52', [['marcus', '42'], ['bram', '44']]]]
+  .map(([name, pickupId, stops]) => ({ name, pickupId, stops: stops.map(([passengerId, at]) => ({ passengerId, destinationId: `poi-${at}` })) }));
+function groupFare({ name, pickupId, stops }) {
+  let from = pickups.find((p) => p.id === pickupId), meters = 0;
+  for (const s of stops) { const to = destinations.find((d) => d.id === s.destinationId); meters += roadDistance(from, to); from = to; }
+  return { pickupId, groupName: name, stops, ...quote(meters) };
+}
 function generateFares(random = Math.random) {
-  const free = [...pickups], fares = [];
+  const free = pickups.filter((p) => !groups.some((g) => g.pickupId === p.id)), fares = groups.map(groupFare), leads = groups.map((g) => g.stops[0].passengerId);
   for (const p of passengers) {
+    if (leads.includes(p.id)) continue;
     const all = free.flatMap((a) => destinations.map((b) => ({ pickupId: a.id, stops: [{ passengerId: p.id, destinationId: b.id }], ...quote(roadDistance(a, b)) }))).filter((f) => f.tier === p.tier);
     if (!all.length) continue;
     const fare = all[Math.floor(random() * all.length)];
@@ -47,4 +55,4 @@ function generateFares(random = Math.random) {
   }
   return fares;
 }
-export default { city, destinations, pickups, passengers, traffic, rules, tiers, quote, stunt, settle, license, generateFares, roadDistance };
+export default { city, destinations, pickups, passengers, traffic, rules, tiers, groups, quote, stunt, settle, license, generateFares, roadDistance };

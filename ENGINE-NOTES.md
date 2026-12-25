@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.1.2 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.2.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,25 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.2.0 fare classes and groups
+
+The rules, prices and parties are content (`docs/CONTENT.md`). This is what the engine does with them. `car.js`, `lean.js` and `input.js` did not change, and the drift test is still pinned to v0.1.0.
+
+**Fare classes.** Ring, beam, gem, riders and price plate take the tier colour. The plate shows the base fare and grows with distance, so it reads from the next crossing and doesn't rely on telling two greens apart. Plates hide past 420 m (`PLATE_REACH` in `actors.js`). The title screen lists the lowest fare per colour, worked out from `tiers` and `quote`.
+
+**Groups.** A waiting fare is a `Fare` in `shift.js`: `stops` in order, and `leg`, the stop being driven to. `rider` and `goal` follow `leg`; `aboard` is who is left.
+
+- They board together: outer ring, heads on the plate, everyone waiting at the corner.
+- Each stop needs a full stop in its zone. All but the last send `dropoff`: same timer, meter and combo, no money, and 12% boost.
+- The last stop settles and banks the lot. If the timer runs out, even on the last leg, the whole fare is lost.
+- Tips are multiplied by riders still aboard.
+
+**Tips.** `speed` is new: every `rules.speedSeconds` at `rules.speedMps` or more with someone aboard. Easing off, a crash or a new fare restarts the count. It gives no boost, or boosting would feed itself.
+
+**Combo.** Only a hard collision takes it. Tips already on the meter stay. `HARD` in `shift.js` sets the closing speeds: 4 m/s for traffic (was 2.5) and 8 m/s for walls (walls never counted before). The content guide says to send `collision` on impact; the engine sends it only for these hard ones. A crash counts once per 0.6 s.
+
+**Guidance.** Arrow, card edge, drop-off zone and its beam all use `city.arrow.color`, so one colour means "go here". The arrow draws on top of everything, and the built-in styles have a dark edge; GLB arrows keep their own look. Distance sits above the arrow (not on touch screens, where the card has it). Inside the zone the arrow gives way to STOP HERE. The card shows the fare in its class colour, a dot per stop, and the next stop.
 
 ## v0.1.2 body roll
 
@@ -69,7 +88,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 | `game.js` | Screens, frame loop, events to pictures and sound |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
 | `cityView.js`, `actors.js`, `cabs.js`, `arrow.js`, `fx.js`, `camera.js`, `geo.js` | Drawing |
-| `input.js`, `hud.js`, `audio.js`, `style.css` | Controls, overlay, synthesised sound |
+| `input.js`, `hud.js`, `audio.js`, `style.css`, `money.js` | Controls, overlay, synthesised sound, dollar text |
 
 The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
 
@@ -100,11 +119,11 @@ Measured on flat ground: 0 to 100 km/h in 1.2 s, top 42 m/s (94 mph), 58 m/s (13
 - Braking while drifting with the gas on feeds the slide. Off the gas it becomes a real stop after about half a second.
 - Walls push out, keep the sideways speed and swing the nose along the wall. R puts the cab back on the road.
 - The cab climbs anything under 0.9 m (`STEP_UP`), and can land on and drive over roofs.
-- Hitting traffic costs some speed and the combo; the other car always gives way.
+- Hitting traffic costs some speed, and the combo if it is hard; the other car always gives way.
 
 ## Content
 
-The interface is `src/content/index.js`, described in `docs/CONTENT.md`. `content.js` checks for `city destinations pickups passengers traffic rules tiers`, `stunt settle license generateFares`, and runs `validateContent`. Anything missing or invalid switches to `defaults.js` as a whole, with a console warning, because fare maths and data belong together. The title screen then says "(built-in map)".
+The interface is `src/content/index.js`, described in `docs/CONTENT.md`. `content.js` checks for `city destinations pickups passengers traffic rules tiers`, `stunt settle license quote generateFares`, and runs `validateContent`. Anything missing or invalid switches to `defaults.js` as a whole, with a console warning, because fare maths and data belong together. The title screen then says "(built-in map)".
 
 Optional fields the engine also reads from `city`:
 
@@ -119,6 +138,18 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 - **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. Set `wheels: false` if it has its own. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` in `arrow.js` (`kite`, `chevron`). `asset` is a GLB path and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.2.0
+
+Node and headless Chromium with software GL, 2026-12-25.
+
+- `node --test tests/*.test.mjs`: 33 of 33. New in `tests/rides.test.mjs`, against both the real and built-in content: groups in order, paid once; a timeout loses everything; tips by headcount; the speed tip; hard hits against scrapes; the bot carrying each party through every stop. The restocking test now drives groups to their last stop.
+- A whole bot shift through the browser's frame code, 67 s: two deliveries including a three-stop group, results, restart. The same with `content=builtin`: three deliveries. No page errors apart from the blocked web font.
+- 8 bot shifts in Node all ran to the end: $119 to $611, 1 to 3 deliveries, licence E.
+- Phone (844 x 390) and tablet (1024 x 768) layouts: nothing overlaps while carrying a group.
+- Pictures: `docs/fare-frenzy-v02-*.png`. They use the fallback font. Scenes are staged by placing the cab; `combo-lost` uses an injected wall hit.
+
+Not checked: a person driving it, or the frame rate on a real GPU.
 
 ## Checked for v0.1.2
 
@@ -156,7 +187,9 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 
 ## Known limits
 
-- Shifts are short. The bot made 1 to 3 deliveries and $115 to $527 in 62 to 72 s over 8 seeds, always licence E. A person should beat it, but D needs $1,000. The clock, prices and thresholds are content (`fares.js`).
+- Shifts are short. The bot made 1 to 3 deliveries and $119 to $611 in 65 to 72 s over 8 seeds, always licence E. A person should beat it, but D needs $1,000. The clock, prices and thresholds are content (`fares.js`).
+- Speed tips drive the combo: 11 to 22 of them per bot shift against 1 or 2 drifts, with combos up to ×18 mostly from holding the gas. Raise `rules.speedMps` or `speedSeconds` in content if that feels too easy.
+- The three parties always wait at the same crossings, and a party's other members can also be waiting elsewhere as single fares.
 - Tips are cents ($0.25 to $1 before combos) beside $90+ fares, so stunts matter for boost more than money.
 - Traffic obeys lights but not turning priority, so cars sometimes pass through each other at crossings.
-- No music, voices, group fares, minigames or saved scores. No service worker yet.
+- No music, voices, minigames or saved scores. No service worker yet.

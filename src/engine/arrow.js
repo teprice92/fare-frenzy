@@ -9,25 +9,40 @@ const plate = (pts, depth, color) => {
 };
 /** Built-in styles. Each returns an object pointing along +z, about 2 m long. Add one per map here, or use a GLB. */
 export const STYLES = {
-  chevron(color) { const g = new THREE.Group(); for (let k = 0; k < 2; k++) { const m = plate([[0, 0.7], [0.8, -0.2], [0.8, -0.65], [0, 0.2], [-0.8, -0.65], [-0.8, -0.2]], 0.2, color); m.position.z = 0.4 - k * 0.75; g.add(m); } return g; },
+  chevron(color) { const g = new THREE.Group(); g.outline = true; for (let k = 0; k < 2; k++) { const m = plate([[0, 0.7], [0.8, -0.2], [0.8, -0.65], [0, 0.2], [-0.8, -0.65], [-0.8, -0.2]], 0.2, color); m.position.z = 0.4 - k * 0.75; g.add(m); } return g; },
   kite(color) {
-    const g = new THREE.Group(), dark = new THREE.Color(color).multiplyScalar(0.45).getStyle(); g.add(plate([[0, 1.3], [0.8, -0.35], [0, -0.85], [-0.8, -0.35]], 0.14, color));
-    for (const p of [[[0.07, 1.05], [0.07, -0.75], [-0.07, -0.75], [-0.07, 1.05]], [[0.7, -0.28], [0.7, -0.4], [-0.7, -0.4], [-0.7, -0.28]]]) { const m = plate(p, 0.22, dark); g.add(m); }
+    const g = new THREE.Group(); g.outline = true;
+    const dark = new THREE.Color(color).multiplyScalar(0.45).getStyle(); g.add(plate([[0, 1.3], [0.8, -0.35], [0, -0.85], [-0.8, -0.35]], 0.14, color));
+    for (const p of [[[0.07, 1.05], [0.07, -0.75], [-0.07, -0.75], [-0.07, 1.05]], [[0.7, -0.28], [0.7, -0.4], [-0.7, -0.4], [-0.7, -0.28]]]) { const m = plate(p, 0.22, dark); m.userData.trim = true; g.add(m); }
     g.tail = [0, 1, 2].map((k) => { const m = plate([[0, 0], [0.26, 0.14], [0.26, -0.14], [0, 0], [-0.26, 0.14], [-0.26, -0.14]], 0.08, k % 2 ? color : '#ff5d8f'); m.position.z = -1.1 - k * 0.38; g.add(m); return m; });
     return g;
   },
 };
+/** A dark edge round a built-in arrow, so it reads against pale sky and bright buildings alike. */
+function rim(geometry) {
+  geometry.computeBoundingBox(); const b = geometry.boundingBox, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+  const m = new THREE.Mesh(geometry, INK), k = [s.x, s.y, s.z].map((v) => 1 + 0.2 / Math.max(v, 0.2));
+  m.scale.set(...k); m.position.set(c.x * (1 - k[0]), c.y * (1 - k[1]) - 0.12, c.z * (1 - k[2])); m.renderOrder = 20; m.frustumCulled = false; return m;
+}
+const INK = new THREE.MeshBasicMaterial({ color: '#16181f', transparent: true, depthWrite: false, fog: false });
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
 export class Arrow {
   constructor(conf = {}) {
     this.group = new THREE.Group(); this.spin = new THREE.Group(); this.group.add(this.spin); this.group.visible = false; this.yaw = 0;
+    // Drawn after the world on a cleared depth buffer, so no building, beam or hill ever covers it.
+    const first = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }));
+    first.renderOrder = 19; first.frustumCulled = false; first.onBeforeRender = (r) => r.clearDepth(); this.group.add(first);
     this.use((STYLES[conf.style] || STYLES.chevron)(conf.color || '#ffd21f'));
     if (conf.asset) this.load(conf);
   }
   use(model) {
     this.spin.clear(); this.spin.add(model); this.tail = model.tail;
-    model.traverse((o) => { if (o.isMesh) { o.renderOrder = 20; o.frustumCulled = false; } });
+    const parts = []; model.traverse((o) => { if (o.isMesh) parts.push(o); });
+    for (const o of parts) {
+      o.renderOrder = 21; o.frustumCulled = false; for (const m of [o.material].flat()) { m.transparent = true; m.fog = false; }
+      if (model.outline && !o.userData.trim) o.add(rim(o.geometry));
+    }
   }
   async load({ asset, front = 'x', color }) {
     try {
@@ -39,7 +54,9 @@ export class Arrow {
   }
   /** Floats high in view, clear of the road, turned towards the target in the world. */
   update(camera, car, target, dt, time) {
-    this.group.visible = !!target; if (!target) return;
+    // Inside the zone a bearing means nothing and would only spin: the HUD says STOP HERE instead.
+    const on = !!target && Math.hypot(target.x - car.x, target.z - car.z) > (target.radius || 0);
+    this.group.visible = on; if (!on) return;
     const cam = Math.atan2(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]);
     const want = Math.atan2(target.x - car.x, target.z - car.z) - cam;
     this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-12 * dt));

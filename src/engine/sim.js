@@ -2,7 +2,7 @@
 import { Car } from './car.js';
 import { City } from './city.js';
 import { Peds } from './peds.js';
-import { Shift } from './shift.js';
+import { HARD, Shift } from './shift.js';
 import { Traffic } from './traffic.js';
 import { rng } from './util.js';
 
@@ -25,7 +25,7 @@ export class Sim {
     let best = null;
     for (const e of city.edges) for (const w of this.shift.waiting) {
       if (Math.hypot(e.to.x - w.x, e.to.z - w.z) > 5) continue;
-      const cost = Math.abs(e.to.y - e.from.y) * 14 + Math.hypot(e.from.x - mx, e.from.z - mx) * 0.4 + tiers.indexOf(w.tier) * 160 + (e.ramp ? 400 : 0);
+      const cost = Math.abs(e.to.y - e.from.y) * 14 + Math.hypot(e.from.x - mx, e.from.z - mx) * 0.4 + tiers.indexOf(w.tier) * 160 + (w.size - 1) * 300 + (e.ramp ? 400 : 0);
       if (!best || cost < best.cost) best = { cost, e };
     }
     const { e } = best || { e: city.edges[0] }, dx = (e.to.x - e.from.x) / e.len, dz = (e.to.z - e.from.z) / e.len, o = city.X[0].width / 8;
@@ -48,9 +48,10 @@ export class Sim {
     car.step(shift.boarding || shift.over ? HOLD : inp, DT);
     for (const e of car.events.splice(0)) {
       events.push(e);
+      if (e.type === 'wall' && e.power >= HARD.wall) shift.crash();
       if (e.type === 'land' && e.air > (e.hopped ? 1.05 : 0.6)) shift.stunt('jump', car, e.air > 1.5 ? 'HUGE AIR' : 'BIG AIR');
     }
-    for (const e of traffic.step(car, DT)) { events.push(e); if (e.type === 'near') shift.stunt('near-miss', car, e.over ? 'LEAPFROG' : 'CLOSE CALL'); else if (e.power > 2.5) shift.crash(); }
+    for (const e of traffic.step(car, DT)) { events.push(e); if (e.type === 'near') shift.stunt('near-miss', car, e.over ? 'LEAPFROG' : 'CLOSE CALL'); else if (e.power >= HARD.hit) shift.crash(); }
     events.push(...peds.step(car, DT));
     shift.step(car, DT);
     events.push(...shift.events.splice(0));
