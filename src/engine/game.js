@@ -14,8 +14,10 @@ import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { newLean, stepLean } from './lean.js';
 import { careerLine, chip, esc, licenseStrip, paintRow, results } from './licenseView.js';
+import { THEMES } from './look.js';
 import { mapCard } from './mapCard.js';
 import { cash, dollars } from './money.js';
+import { tubesOf } from './neon.js';
 import { Post, TONE } from './post.js';
 import { DT, IDLE, Sim } from './sim.js';
 import { clamp, damp, wrap } from './util.js';
@@ -59,7 +61,7 @@ export class Game {
     let next = null;
     try {
       const sim = new Sim(map, { seed: this.seed(), free: true }), view = new CityView(sim.city); next = { view };
-      view.signs(map.destinations); next.env = this.reflections(view); next.actors = new Actors(this.scene, sim, map.city.arrow?.color);
+      view.signs(map.destinations); next.env = this.reflections(view); next.actors = new Actors(this.scene, sim, map.city.arrow?.color, view.light);
       next.arrow = new Arrow({ ...map.city.arrow, ...this.opts.arrow }); Object.assign(next, { sim, hud: new Hud($('#hud'), map) });
     } catch (e) {
       console.warn(`[fare-frenzy] map ${map.id} could not be built: ${e.message}`); this.maps = this.maps.filter((m) => m !== map);
@@ -70,7 +72,14 @@ export class Game {
     const { view, sim, env, actors, arrow, hud } = next, s = this.scene, look = view.visual, haze = new THREE.Color(look.fog);
     Object.assign(this, { content: map, sim, city: sim.city, cityView: view, env, actors, arrow, hud, bot: new Bot(sim), prev: null });
     s.fog.color.copy(haze); this.air.color.copy(haze).lerp(new THREE.Color('#ffffff'), 0.5); this.air.groundColor.set(look.sidewalk).multiplyScalar(0.75); this.sun.color.set(look.sun);
+    const { night = false, air = 1.7, sun: sunlight = 2.9, haze: [from, to] = [220, 1350] } = THEMES[sim.city.theme]; this.air.intensity = air; this.sun.intensity = sunlight; s.fog.near = from; s.fog.far = to; this.setNight(night);
+    if (night) { this.air.color.set('#8f93e0').lerp(haze, 0.35); this.air.groundColor.set('#5a4a86'); }
     s.environment = env.texture; s.add(view.group, arrow.group); this.chase.reset(); return true;
+  }
+  /** Headlamps, and a small light over the cab in the colour of whatever sign or lamp it is passing. Only in the scene at night, so day maps don't pay for them. */
+  setNight(on) {
+    if (on === !!this.night) return; if (!on) { this.scene.remove(this.night.beam, this.night.beam.target, this.night.near); this.night.beam.dispose(); this.night.near.dispose(); this.night = null; return; }
+    const beam = new THREE.SpotLight('#fff0cf', 330, 70, 0.42, 0.8, 1), near = new THREE.PointLight('#ffffff', 0, 16, 1.6); this.night = { beam, near }; this.scene.add(beam, beam.target, near);
   }
   /** From the title screen. */
   pickMap(map) {
@@ -82,7 +91,8 @@ export class Game {
   /** The sky, once, as what paint and glass reflect. */
   reflections(view) {
     const { dome } = view, home = dome.parent, box = new THREE.Scene(), pm = new THREE.PMREMGenerator(this.renderer), ground = new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: view.col.road })); ground.position.y = -30;
-    box.add(dome, ground); const env = pm.fromScene(box, 0, 1, 5000); home.add(dome); pm.dispose(); ground.geometry.dispose(); ground.material.dispose(); return env;
+    const lit = view.night ? tubesOf(view.visual).flatMap((c, k, l) => [0, 1].map((s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 60), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(2.2), side: THREE.DoubleSide, fog: false })), a = ((k + s * l.length) / (l.length * 2)) * Math.PI * 2; m.position.set(Math.cos(a) * 420, 60 + (k % 3) * 70, Math.sin(a) * 420); m.lookAt(0, 0, 0); return m; })) : [];   // signs for paint and chrome to catch
+    box.add(dome, ground, ...lit); const env = pm.fromScene(box, 0, 1, 5000); home.add(dome); pm.dispose(); ground.geometry.dispose(); ground.material.dispose(); for (const m of lit) { m.geometry.dispose(); m.material.dispose(); } return env;
   }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h); this.post.resize(Math.floor(w * this.ratio), Math.floor(h * this.ratio)); this.chase.cam.aspect = w / h; }
 
@@ -92,6 +102,7 @@ export class Game {
     if (this.cab) { this.scene.remove(this.cab.group); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.cabId = def.id; this.scene.add(cab.group);
     cab.flames = [-0.45, 0.45].map((x) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe0ff').multiplyScalar(2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(x, 0.42, cab.tail); m.visible = false; cab.body.add(m); return m; });
     cab.brakes = [-0.62, 0.62].map((x) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.17).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1a10').multiplyScalar(3), transparent: true, opacity: 0.8, depthWrite: false })); m.position.set(x, 0.8, cab.tail - 0.03); m.visible = false; cab.body.add(m); return m; });
+    cab.eyes = [-0.66, 0.66].map((x) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.15, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0cf').multiplyScalar(3), depthWrite: false })); m.position.set(x, 0.72, -cab.tail + 0.04); m.visible = false; cab.body.add(m); return m; });
   }
   /** Colour the cab: the garage row being looked at, else `?paint=`, else the driver's own. The first paint is the model as it came. */
   spray() { const { career } = this, p = (this.state === 'garage' && career.paints[this.sel]) || this.tryPaint || career.paint; this.cab?.spray?.(p === career.paints[0] ? null : p.color); }
@@ -111,10 +122,10 @@ export class Game {
   // ---- screens ----
   begin(mode) {
     this.mode = mode; this.sim = new Sim(this.content, { seed: this.seed(), free: mode === 'free', clock: this.opts.clock, city: this.city });
-    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.tally = newTally(); this.report = null; this.state = 'drive'; this.lastTick = 99; this.menu();
+    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color, this.cityView.light); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.tally = newTally(); this.report = null; this.state = 'drive'; this.lastTick = 99; this.menu();
     this.hud.bannerShow(mode === 'free' ? 'FREE DRIVE' : 'GO!', mode === 'free' ? 'No clocks. Learn the streets.' : 'Stop in a coloured ring. The colour is the fare.', '');
   }
-  toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
+  toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color, this.cityView.light); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
   items() {
     if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.paint.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)]];
     if (this.state === 'garage') return [...this.career.paints.map((p) => [paintRow(this.career, p), () => this.usePaint(p), null, null, `paint${this.career.unlocked(p) ? '' : ' locked'}${this.career.paint === p ? ' on' : ''}`]),
@@ -208,7 +219,7 @@ export class Game {
       cab.group.position.set(p.x, p.y, p.z); cab.group.rotation.set(-L.slope, p.yaw, L.bank, 'YXZ');
       cab.body.rotation.set(L.pitch, 0, L.roll); cab.body.position.y = -L.squash; cab.body.scale.y = 1 - L.squash * 0.35;
       this.spin = (this.spin || 0) + (car.forward * dt) / 0.37; cab.wheels.forEach((w, i) => { w.rotation.y = i < 2 ? -car.steer * 0.5 + (car.drifting ? car.slip * 0.4 : 0) : 0; w.spin.rotation.x = this.spin; w.position.y = w.radius - (car.grounded ? 0 : 0.12); });
-      cab.brakes.forEach((b) => { b.visible = drive && car.braking; });
+      cab.brakes.forEach((b) => { const on = drive && car.braking; b.visible = on || !!this.night; b.material.opacity = on ? 0.8 : 0.28; }); cab.eyes.forEach((m) => { m.visible = !!this.night; });
       cab.flames.forEach((f) => { f.visible = car.boosting; f.scale.set(1, 1, 0.8 + Math.random() * 0.7); });
     }
     const slide = car.grounded && car.speed > 8 && (Math.abs(car.slip) > 0.2 || (car.braking && car.speed > 16));
@@ -224,6 +235,11 @@ export class Game {
     if (side || up) cam.setViewOffset(w, h, -w * side, h * up, w, h); else if (cam.view?.enabled) cam.clearViewOffset();
     const light = this.sun, gx = Math.round(p.x / 4) * 4, gz = Math.round(p.z / 4) * 4;
     light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(SUN);
+    if (this.night) {
+      const { beam, near } = this.night; beam.position.set(p.x - s * 1, p.y + 4.6, p.z - c * 1); beam.target.position.set(p.x + s * 19, p.y, p.z + c * 19);   // higher than real lamps, or the road would only catch a graze
+     
+      this.cityView.light.read(p.x, p.z, GLOW); const k = Math.max(GLOW.r, GLOW.g, GLOW.b, 0.01); near.color.copy(GLOW).multiplyScalar(1 / k); near.intensity = damp(near.intensity, 5 + Math.min(k, 2) * 9, 6, dt); near.position.set(p.x - s * 1.5, p.y + 4.2, p.z - c * 1.5);
+    }
     this.actors.update(a, dt, this.time); this.arrow.update(cam, p, this.idle ? null : shift.target, dt, this.time);
     fx.update(dt, clamp((car.speed - 40) / 16, 0, 1), this.renderer.domElement.height); this.cityView.update(sim, cam);
     if (!this.idle) this.hud.update(sim, Math.atan2(-cam.matrixWorld.elements[8], -cam.matrixWorld.elements[10]));
@@ -231,4 +247,4 @@ export class Game {
     this.audio.update(car, inp, this.state === 'drive'); this.post.render(this.scene, cam);
   }
 }
-const SUN = new THREE.Vector3(95, 150, 70);
+const SUN = new THREE.Vector3(95, 150, 70), GLOW = new THREE.Color();

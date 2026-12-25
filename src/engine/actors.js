@@ -26,6 +26,16 @@ function carGeo(van) {
   return { paint: merge(paint), trim: merge(trim) };
 }
 
+/** What a moving car shows at night: head and tail lamps, and the pool of light ahead of it. Added on top of the picture. */
+function lampGeo() {
+  const p = [], c = [], quad = (pts, cols) => { for (const k of [0, 1, 2, 0, 2, 3]) { p.push(...pts[k]); c.push(...cols[k]); } }, W = [3, 2.7, 2.1], R = [2.6, 0.12, 0.08], O = [0, 0, 0], A = [0.3, 0.27, 0.2];
+  for (const s of [-1, 1]) {
+    quad([[s * 0.66 - 0.2, 0.67, 2.26], [s * 0.66 + 0.2, 0.67, 2.26], [s * 0.66 + 0.2, 0.86, 2.26], [s * 0.66 - 0.2, 0.86, 2.26]], [W, W, W, W]); quad([[s * 0.66 + 0.2, 0.71, -2.26], [s * 0.66 - 0.2, 0.71, -2.26], [s * 0.66 - 0.2, 0.9, -2.26], [s * 0.66 + 0.2, 0.9, -2.26]], [R, R, R, R]);
+    quad([[0, 0.07, 3], [0, 0.07, 6], [s * 1.3, 0.07, 6], [s * 0.9, 0.07, 3]], [A, A, O, O]); quad([[0, 0.07, 6], [0, 0.07, 15], [s * 2.6, 0.07, 15], [s * 1.3, 0.07, 6]], [A, O, O, O]); quad([[0, 0.07, -2.4], [0, 0.07, -4.6], [s * 1.2, 0.07, -4.6], [s * 1, 0.07, -2.4]], [[0.16, 0.01, 0.01], O, O, O]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
+}
+
 /** Price plate over a waiting fare, on the class colour. Groups add their headcount. Few different ones, so they are kept. */
 const plates = new Map();
 function plate(text, party, color) {
@@ -41,14 +51,14 @@ function plate(text, party, color) {
 const PLATE_REACH = 420, NEAR = 300, REACH = 480;                      // past the first only the beams show; people and rings stop at the second
 
 export class Actors {
-  /** @param guide the map's arrow colour: arrow, card and drop-off zone share it */
-  constructor(scene, sim, guide = '#25e07a') {
+  /** @param guide the map's arrow colour: arrow, card and drop-off zone share it  @param light the LightMap of a night map */
+  constructor(scene, sim, guide = '#25e07a', light = null) {
     this.scene = scene; this.sim = sim; this.guide = guide; this.group = new THREE.Group(); scene.add(this.group); this.markers = new Map(); this.walkers = [];
-    const cars = sim.traffic.cars, mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shiny = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.6 });
+    const cars = sim.traffic.cars, mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shiny = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.6 }); if (light) light.light(shiny, 9);
     const inst = (g, n, m = mat) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, n)); o.castShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
-    const [sedan, van] = [false, true].map((v) => { const g = carGeo(v); return [inst(g.paint, cars.length, shiny), inst(g.trim, cars.length, shiny)]; }); this.sedans = sedan; this.vans = van;
+    const [sedan, van] = [false, true].map((v) => { const g = carGeo(v); return [inst(g.paint, cars.length, shiny), inst(g.trim, cars.length, shiny)]; }); this.sedans = sedan; this.vans = van; this.beams = light && inst(lampGeo(), cars.length, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); if (this.beams) this.beams.castShadow = false;
     const c = new THREE.Color(); for (const m of [this.sedans[0], this.vans[0]]) m.setColorAt(0, c);
-    const n = sim.peds.list.length, g = crowd(), smooth = new THREE.MeshLambertMaterial({ vertexColors: true }); this.crowd = { top: inst(g.top, n, smooth), skin: inst(g.skin, n, smooth), hair: inst(g.hair, n, smooth), legL: inst(g.leg, n, smooth), legR: inst(g.leg, n, smooth) };
+    const n = sim.peds.list.length, g = crowd(), smooth = new THREE.MeshLambertMaterial({ vertexColors: true }); if (light) light.light(smooth, 12);  this.crowd = { top: inst(g.top, n, smooth), skin: inst(g.skin, n, smooth), hair: inst(g.hair, n, smooth), legL: inst(g.leg, n, smooth), legR: inst(g.leg, n, smooth) };
     sim.peds.list.forEach((p, i) => { const r = (l, k) => c.set(l[Math.floor(hash(`ped${i}`, k) * l.length)]); this.crowd.top.setColorAt(i, c.set(p.shirt)); this.crowd.skin.setColorAt(i, r(SKIN, 1)); this.crowd.hair.setColorAt(i, r(HAIR, 2)); r(LEG, 3); this.crowd.legL.setColorAt(i, c); this.crowd.legR.setColorAt(i, c); });
     this.gem = null; loadModel('fare-marker').then((m) => { let g = null; m.traverse((o) => { if (o.isMesh) g ||= o; }); m.updateMatrixWorld(true); this.gem = g.geometry.clone().applyMatrix4(g.matrixWorld); this.gem.userData.shared = true; for (const { g: mark } of this.markers.values()) mark.gem.geometry = this.gem; }).catch((e) => console.warn(`[fare-frenzy] fare marker not loaded, using the plain one: ${e.message}`));
     this.zone = this.makeZone(); this.group.add(this.zone);
@@ -85,15 +95,15 @@ export class Actors {
 
   update(a, dt, time) {
     const { traffic, peds, shift, car } = this.sim;
-    const used = [0, 0];                                    // only what is near is drawn, packed at the front of each mesh
+    const used = [0, 0]; let lit = 0;                                    // only what is near is drawn, packed at the front of each mesh
     for (const c of traffic.cars) {
       if (c.hidden || Math.abs(c.x - car.x) > REACH || Math.abs(c.z - car.z) > REACH) continue;
       const [mesh, trim] = c.van ? this.vans : this.sedans, i = used[+!!c.van]++;
       const px = c.px ?? c.x, pz = c.pz ?? c.z, yaw = (c.pyaw ?? c.yaw) + wrap(c.yaw - (c.pyaw ?? c.yaw)) * a, y = (c.py ?? c.y) + (c.y - (c.py ?? c.y)) * a;
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), city = this.sim.city, pitch = c.parked ? 0 : -Math.atan2(city.height(c.x + s * 1.4, c.z + k * 1.4) - city.height(c.x - s * 1.4, c.z - k * 1.4), 2.8);
-      put(mesh, i, px + (c.x - px) * a, y, pz + (c.z - pz) * a, pitch, yaw, c.knocked ? Math.sin(c.knocked * 9) * 0.12 * c.knocked : 0); trim.setMatrixAt(i, M); mesh.setColorAt(i, (c.tone ||= new THREE.Color(c.paint)));
+      put(mesh, i, px + (c.x - px) * a, y, pz + (c.z - pz) * a, pitch, yaw, c.knocked ? Math.sin(c.knocked * 9) * 0.12 * c.knocked : 0); trim.setMatrixAt(i, M); if (this.beams && !c.parked) this.beams.setMatrixAt(lit++, M); mesh.setColorAt(i, (c.tone ||= new THREE.Color(c.paint)));
     }
-    [this.sedans, this.vans].forEach((pair, v) => { for (const m of pair) m.count = used[v]; pair[0].instanceColor.needsUpdate = true; });
+    [this.sedans, this.vans].forEach((pair, v) => { for (const m of pair) m.count = used[v]; pair[0].instanceColor.needsUpdate = true; }); if (this.beams) { this.beams.count = lit; this.beams.instanceMatrix.needsUpdate = true; }
     peds.list.forEach((p, i) => {
       const { top, skin, hair, legL, legR } = this.crowd, all = [top, skin, hair, legL, legR]; if (p.state === 'gone') { for (const m of all) m.setMatrixAt(i, HIDE); return; }
       const dive = p.state === 'dive' ? Math.min(1, p.t / 0.25) * (p.t > 1.15 ? Math.max(0, 1 - (p.t - 1.15) / 0.35) : 1) : 0, hop = p.state === 'dive' ? Math.max(0, Math.sin(Math.min(1, p.t / 0.55) * Math.PI)) * 0.8 : Math.abs(Math.sin(time * 7 + i)) * 0.05;

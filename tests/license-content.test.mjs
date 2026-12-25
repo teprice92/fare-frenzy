@@ -19,7 +19,7 @@ test('career starts at zero and the shortest delivery can earn the first promoti
 })
 
 test('every rank unlocks a distinct paint in order with both cities available', () => {
-  assert.deepEqual(maps.map(m => m.id), ['florence', 'kiteBay'])
+  assert.deepEqual(maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas'])
   assert.equal(cabColors[0].id, 'yellow')
   assert.deepEqual(cabColors.map(c => c.rankId), ranks.map(r => r.id))
   for (const patch of [{ rankId: 'missing' }, { id: 'yellow' }, { name: ' ' },

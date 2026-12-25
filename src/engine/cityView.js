@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
 import { Quads } from './geo.js';
+import { LightMap, neonDress, SPILL, tubesOf } from './neon.js';
 import { THEMES, visualOf } from './look.js';
 import { Street } from './street.js';
 
@@ -12,18 +13,28 @@ const ROAD = 1, WALK = 2, KERB = 3, FILL = 4, GRASS = 5, PAINT = 6, SAND = 7, FI
 const NOISE = `float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(rnd(i), rnd(i + vec2(1., 0.)), f.x), mix(rnd(i + vec2(0., 1.)), rnd(i + 1.), f.x), f.y); }`;
 
+/** Night ground: lamps and neon lie on it, and asphalt mirrors a smear of whatever is lit beyond. */
+const GLOSS = `
+          vec3 sp = spill(p); totalEmissiveRadiance += (diffuseColor.rgb + .012) * sp;
+          if (k == ${ROAD} || k == ${PAINT}) { vec3 e = normalize(vW - cameraPosition); float f = pow(1. - abs(e.y), 5.); vec2 to = normalize(e.xz); vec3 r = spill(p + to * 7.) * .4 + spill(p + to * 15.) * .3 + spill(p + to * 27.) * .2 + spill(p + to * 42.) * .1; totalEmissiveRadiance += r * f * (.24 + .14 * (noise(p * 1.7) - .5)); }`;
+/** Moon, its halo, the glow of the city low down, and stars above that. */
+const STARS = `c += uHaze * .75 * exp(-max(d.y, 0.) * 9.); c += uTint * (smoothstep(.99955, .9997, s) * 1.6 + pow(s, 260.) * .16 + pow(s, 14.) * .04);
+        if (d.y > .05) { vec3 q = d * 170., i = floor(q); float r = rnd(i.xy + i.z * 17.3), z = length(fract(q) - .5); c += vec3(.8, .88, 1.) * step(.985, r) * smoothstep(.42, .05, z) * (.4 + 60. * (r - .985)) * smoothstep(.05, .3, d.y) * (.8 + .2 * sin(uTime * 2. + r * 9e3)); }`;
+
 export class CityView {
   constructor(city) {
-    this.city = city; this.group = new THREE.Group(); this.desert = city.theme === 'desert'; const v = this.visual = visualOf(city.def);
+    this.city = city; this.group = new THREE.Group(); this.desert = city.theme !== 'coast'; this.night = !!THEMES[city.theme].night; this.wave = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const v = this.visual = visualOf(city.def);
     this.sky = { value: C(v.sky) }; this.haze = { value: C(v.fog) }; this.sunDir = { value: new THREE.Vector3(95, 150, 70).normalize() };
     const road = C(v.road), walk = C(v.sidewalk);
     this.col = { road, cross: road.clone().multiplyScalar(1.07), walk, kerb: mixed(v.sidewalk, '#ffffff', 0.35), fill: walk.clone().multiplyScalar(0.8), park: C('#7fae5c'), plaza: mixed(v.sidewalk, '#f0c890', 0.4), lot: road.clone().multiplyScalar(1.25), shore: C('#ecd59c'), line: C('#f1ecdd'), yellow: C('#ffc021'), cut: mixed(v.road, '#a07850', 0.45), cliff: C('#a08a70') };
     if (this.desert) { const sand = mixed(v.sidewalk, '#c07f4c', 0.42), dirt = sand.clone().multiplyScalar(0.86); Object.assign(this.col, { sand, shore: sand, park: sand, fill: dirt, homes: sand.clone().multiplyScalar(0.94), farm: mixed(v.sidewalk, '#7d5233', 0.7) }); }
+    if (this.night) { this.sunDir.value.set(0.36, 0.27, 0.9).normalize(); this.light = new LightMap(city.bounds); const sand = mixed(v.sidewalk, '#6b5a6e', 0.5); Object.assign(this.col, { sand, shore: sand, park: sand, fill: walk.clone().multiplyScalar(0.7), homes: sand.clone().multiplyScalar(0.85), plaza: walk, resort: walk.clone().multiplyScalar(0.9), garden: mixed(v.sidewalk, '#3f6b58', 0.5), motel: road.clone().multiplyScalar(2.6), lot: road.clone().multiplyScalar(2.6), road: road.clone().multiplyScalar(2.2), cross: road.clone().multiplyScalar(2.35), line: C('#d9d6e6'), yellow: C('#e0a530') }); }
     this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
-    this.street = new Street(city, v); this.group.add(this.street.group);
+    this.street = new Street(city, v, this.light); this.group.add(this.street.group);
     if (this.desert) this.open();
+    if (this.night) { this.dress = neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); }
   }
-  update(sim, camera) { this.dome.position.copy(camera.position); this.wave.value = sim.time; this.street.update(sim); }
+  update(sim, camera) { this.dome.position.copy(camera.position); if (!this.still || !this.night) this.wave.value = sim.time; this.street.update(sim); this.dress?.update(sim.time); }
 
   /** Asphalt grain, paving joints and mown grass, from world position. No textures to download. */
   groundMaterial(options = {}) {
@@ -38,8 +49,10 @@ export class CityView {
           else if (k == ${GRASS}) t = .78 + wide * .35 + (noise(p * 9.) - .5) * .22 * near;
           else if (k == ${SAND}) t = .8 + wide * .34 + (noise(p * 5.) - .5) * .12 * near - .22 * smoothstep(.8, .9, noise(p * 3.1)) * near;
           else if (k == ${FIELD}) { float row = abs(fract(p.x / 2.6) - .5) * 2., w = clamp(fwidth(p.x) * .8, 0., 1.), leaf = mix(smoothstep(.45, .7, row + (noise(p * 2.3) - .5) * .5), .42, smoothstep(.25, .8, w)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .36, .11), leaf * .85); t = .85 + wide * .3; }
-          diffuseColor.rgb *= t; }`);
+          diffuseColor.rgb *= t;${this.night ? GLOSS : ''} }`);
+      if (this.night) { Object.assign(s.uniforms, this.light.uniforms()); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SPILL}`); }
     };
+    m.customProgramCacheKey = () => `ground ${this.night}`;
     return m;
   }
 
@@ -63,7 +76,7 @@ export class CityView {
       const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0];
       const kind = kinds.get(`${i},${j}`);
       const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'kerb' || kz === 'kerb' ? COL.kerb : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
-      const surface = col === COL.shore ? (this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.desert ? SAND : col === COL.park ? GRASS : FILL;
+      const surface = col === COL.shore ? (this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park ? GRASS : FILL;
       const v = (x, z) => [x, city.height(x, z), z];
       q.add(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0), col, surface);
     }
@@ -107,23 +120,23 @@ export class CityView {
 
   /** One draw call for every building. The facade is worked out per pixel: shop front, windows in one of four styles, roof. */
   buildings() {
-    const { city, visual: v } = this, list = city.boxes.filter((o) => o.kind !== 'landmark'), mat = new THREE.MeshLambertMaterial(), uniforms = { uSky: this.sky, uHaze: this.haze, uSun: this.sunDir };
-    mat.onBeforeCompile = (s) => {
+    const { city, visual: v } = this, list = city.boxes.filter((o) => o.kind !== 'landmark'), mat = new THREE.MeshLambertMaterial(), uniforms = { uSky: this.sky, uHaze: this.haze, uSun: this.sunDir, ...(this.night ? this.light.uniforms() : {}) }, { night } = this;
+    mat.customProgramCacheKey = () => `facade ${night}`; mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         attribute vec4 aBox, aGround, aStreet, aInfo; attribute vec3 aShop; varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo;`).replace('#include <begin_vertex>', `#include <begin_vertex>
         vW = (instanceMatrix * vec4(position, 1.)).xyz; vN = normal; vBox = aBox; vGround = aGround; vStreet = aStreet; vInfo = aInfo; vShop = aShop;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo; uniform vec3 uSky, uHaze, uSun; ${NOISE}
+        varying vec3 vW, vN, vShop; varying vec4 vBox, vGround; flat varying vec4 vStreet, vInfo; uniform vec3 uSky, uHaze, uSun; ${NOISE} ${night ? SPILL : ''}
         float band(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1. - smoothstep(b - w, b + w, v)); }`).replace('#include <color_fragment>', `#include <color_fragment>
         if (vN.y > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .41, .4), .55) * (.85 + noise(vW.xz * .5) * .2);
         else if (vN.y > -.5) {
           vec2 q = (vW.xz - vBox.xy) / (vBox.zw - vBox.xy); float h = vW.y - mix(mix(vGround.x, vGround.y, q.x), mix(vGround.z, vGround.w, q.x), q.y), top = vInfo.y - vW.y, seed = vInfo.x; int kind = int(vInfo.z + .5);
           bool xFace = abs(vN.x) > .5; float len = xFace ? vBox.w - vBox.y : vBox.z - vBox.x, s = xFace ? vW.z - vBox.y : vW.x - vBox.x, street = xFace ? (vN.x < 0. ? vStreet.x : vStreet.y) : (vN.z < 0. ? vStreet.z : vStreet.w);
-          vec3 eye = normalize(cameraPosition - vW), up = reflect(-eye, vN), wall = diffuseColor.rgb, mirror = mix(uHaze, uSky, smoothstep(0., .6, up.y)); float sheen = .25 + .6 * pow(1. - abs(dot(eye, vN)), 2.);
+          vec3 eye = normalize(cameraPosition - vW), up = reflect(-eye, vN), wall = diffuseColor.rgb, mirror = mix(uHaze, uSky, smoothstep(0., .6, up.y)); float sheen = .25 + .6 * pow(1. - abs(dot(eye, vN)), 2.);${night ? ' vec3 glow = vec3(0.);' : ''}
           vec2 px = vec2(fwidth(s), fwidth(vW.y)); float glint = 0.;
           if (kind == 0) {
-            int style = vInfo.w > 1.5 ? (fract(seed * 7.13) < .6 ? 3 : 0) : vInfo.w > .5 ? 2 : int(fract(seed * 7.13) * 3.);
+            int style = ${night ? 'vInfo.w > 3.5 ? 2 - 2 * int(step(.5, fract(seed * 7.13))) : vInfo.w > 2.5 ? int(fract(seed * 7.13) * 3.99) :' : ''} vInfo.w > 1.5 ? (fract(seed * 7.13) < .6 ? 3 : 0) : vInfo.w > .5 ? 2 : int(fract(seed * 7.13) * 3.);
             float cell = style == 0 ? 3.2 : style == 1 ? 6. : style == 2 ? 2.2 : 2.6, n = max(1., floor(len / cell + .5)), rows = 3.7;
             vec2 p = vec2(s / len * n, (top - 1.1) / rows), f = fract(p), w = px / vec2(len / n, rows) + 1e-4; f.y = 1. - f.y;
             vec4 r = style == 0 ? vec4(.24, .76, .22, .78) : style == 1 ? vec4(.04, .96, .32, .8) : style == 2 ? vec4(.05, .95, .1, .94) : vec4(.3, .7, .12, .86);
@@ -134,30 +147,40 @@ export class CityView {
             vec3 pane = mix(vec3(.035, .06, .09), mirror, sheen * .8); pane = mix(pane, vec3(.75, .7, .6), step(.72, id) * step(f.y, .55 + id * .3) * .55 * sharp * (style == 2 ? .3 : 1.));
             pane *= .72 + .28 * smoothstep(r.z, r.w, 1. - f.y * .6);
             diffuseColor.rgb = mix(wall, wall * .55 + .35, frame * .7); diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
+            ${night ? `float lit = step(style == 2 ? .5 : .58, rnd(floor(p) * 1.7 + seed * 37.)), tone = rnd(floor(p) * 3.1 + seed * 13.); vec3 lamp = mix(vec3(1., .66, .34), vec3(.62, .76, 1.), step(.86, tone)) * (.35 + .75 * tone) * lit * (.65 + .35 * f.y);
+            glow += glass * mix(vec3(.3, .22, .15), lamp, sharp) * smoothstep(1100., 300., distance(cameraPosition, vW));` : ''}
             glint = glass * pow(max(dot(reflect(-eye, vN), uSun), 0.), 60.);
             if (street > .5 && h < 4.5) {                       // shop front
               float bays = max(1., floor(len / 5.2 + .5)), b = s / len * bays, x = fract(b), wx = px.x / (len / bays) + 1e-4, door = step(.62, rnd(vec2(floor(b), seed * 53.)));
               float show = band(x, .07, .93, wx) * band(h, mix(.55, .08, door * step(.36, x) * step(x, .64)), 3., px.y); vec3 inside = mix(vec3(.05, .06, .08), vec3(.95, .74, .45) * (.35 + .5 * rnd(vec2(floor(b * 3.), seed))), smoothstep(3., .4, h) * .75);
               inside = mix(inside, mirror, sheen * .55); show *= 1. - .8 * max(band(x, .345, .36, wx), band(x, .64, .655, wx)) * door;
-              diffuseColor.rgb = mix(vShop * .55, inside, show); diffuseColor.rgb = mix(diffuseColor.rgb, vShop, smoothstep(3.2 - px.y, 3.2 + px.y, h)); diffuseColor.rgb *= 1. - .45 * band(h, 4.32, 4.5, px.y);
+              diffuseColor.rgb = mix(vShop * .55, inside, show); diffuseColor.rgb = mix(diffuseColor.rgb, vShop, smoothstep(3.2 - px.y, 3.2 + px.y, h)); diffuseColor.rgb *= 1. - .45 * band(h, 4.32, 4.5, px.y);${night ? ' glow += diffuseColor.rgb * mix(.9 * show, 1.1, step(3.2, h));' : ''}
             }
-          } else if (kind == 1) diffuseColor.rgb = mix(wall, vec3(.09, .1, .12), band(h, 1.3, 3.6, px.y) * band(fract(s / 6.), .06, .94, px.x / 6.));
+          } else if (kind == 1) { float gap = band(h, 1.3, 3.6, px.y) * band(fract(s / 6.), .06, .94, px.x / 6.); diffuseColor.rgb = mix(wall, vec3(.09, .1, .12), gap);${night ? ' glow += gap * vec3(.75, .85, .7) * .3; diffuseColor.rgb *= .5;' : ''} }
           else if (kind == 4) {                                 // home: a door, and shuttered windows
             float n = max(2., floor(len / 3.4)), c = s / len * n, x = fract(c), wx = px.x / (len / n) + 1e-4, door = step(.5, 1. - abs(floor(c) - floor(fract(seed * 5.) * n))); float pane = band(x, .33, .67, wx) * band(h, 1., 2.2, px.y) * (1. - door), shut = band(x, .18, .82, wx) * band(h, .95, 2.25, px.y) * (1. - door) - pane;
-            diffuseColor.rgb = mix(wall, vShop, max(shut, 0.) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.05, .07, .09), mirror, sheen * .8), pane); diffuseColor.rgb = mix(diffuseColor.rgb, vShop * .8, door * band(x, .34, .66, wx) * band(h, -1., 2.15, px.y));
+            diffuseColor.rgb = mix(wall, vShop, max(shut, 0.) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.05, .07, .09), mirror, sheen * .8), pane); ${night ? 'glow += pane * vec3(1., .68, .36) * step(.3, rnd(vec2(floor(c), seed * 71.))) * .9; ' : ''}diffuseColor.rgb = mix(diffuseColor.rgb, vShop * .8, door * band(x, .34, .66, wx) * band(h, -1., 2.15, px.y));
           } else if (kind == 5) { float near = 1. - smoothstep(.15, .5, px.x); diffuseColor.rgb = wall * (1. - .28 * step(.9, fract(s * 2.2)) * near); float b = abs(s - len * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .88, .78), (1. - smoothstep(2.4, 2.4 + px.x, b)) * (1. - smoothstep(4., 4. + px.y, h)) * max(step(2.05, b), step(3.65, h))); }
           else if (kind == 2) diffuseColor.rgb = mix(wall, mix(vec3(.05, .08, .11), mirror, sheen), band(fract(vW.y / 3.), .2, .85, px.y / 3.) * band(fract(s / 2.5), .05, .95, px.x / 2.5));
+          ${night ? `else if (kind == 6) {                               // casino hall: a wall of lit doors, then panels
+            float bay = fract(s / 3.5), wx = px.x / 3.5, door = band(bay, .08, .92, wx) * band(h, .1, 5.2, px.y); diffuseColor.rgb = wall * .5; glow += mix(vec3(1., .62, .28), vec3(1., .84, .6), smoothstep(0., 5., h)) * door * (.55 + .4 * rnd(vec2(floor(s / 3.5), seed))) + vShop * .22 * band(fract(s / 7.), .1, .9, px.x / 7.) * smoothstep(6.5, 12., h);
+          } else if (kind == 7) {                             // motel: two rows of doors and windows under a gallery
+            float row = floor(h / 3.2), y = h - row * 3.2, c = s / 4.6, x = fract(c), wx = px.x / 4.6, id = rnd(vec2(floor(c), row + seed * 9.)); float door = band(x, .12, .34, wx) * band(y, 0., 2.2, px.y), pane = band(x, .48, .88, wx) * band(y, .9, 2.2, px.y); diffuseColor.rgb = mix(wall, vShop, door); diffuseColor.rgb *= 1. - .6 * band(y, 2.75, 3.2, px.y); glow += pane * step(.45, id) * vec3(1., .7, .4) * .8 + wall * .35 * band(y, 1.6, 2.7, .5);
+          }
+          vec3 near = spill(vW.xz + vN.xz * 2.5); glow += diffuseColor.rgb * near * exp(-max(h, 0.) * .1) * 1.1;
+          if (vInfo.w > 3.5 && kind == 0) glow += vShop * (wall + .12) * (exp(-max(h - 12., 0.) * .035) * .55 + exp(-top * .13) * .5);
+          totalEmissiveRadiance += glow;` : ''}
           diffuseColor.rgb *= mix(.68, 1., smoothstep(0., 6., h)); totalEmissiveRadiance += vec3(1., .85, .6) * glint * 2.5;
         }`);
     };
     const n = list.length, geo = new THREE.BoxGeometry(1, 1, 1), mesh = new THREE.InstancedMesh(geo, mat, n), M = new THREE.Matrix4(), c = new THREE.Color(), att = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); geo.setAttribute(k, a); return a; };
-    geo.deleteAttribute('uv'); const aBox = att('aBox', 4), aGround = att('aGround', 4), aStreet = att('aStreet', 4), aInfo = att('aInfo', 4), aShop = att('aShop', 3), walls = v.buildingPalette.map(C), shops = v.signPalette.map(C);
+    geo.deleteAttribute('uv'); const aBox = att('aBox', 4), aGround = att('aGround', 4), aStreet = att('aStreet', 4), aInfo = att('aInfo', 4), aShop = att('aShop', 3), walls = v.buildingPalette.map(C), shops = v.signPalette.map(C), tubes = night ? tubesOf(v) : [];
     list.forEach((o, i) => {
       M.makeScale(o.x1 - o.x0, o.y1 - o.y0, o.z1 - o.z0).setPosition((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2); mesh.setMatrixAt(i, M);
-      const kind = { building: 0, deck: 1, bridge: 2, home: 4, barn: 5 }[o.kind] ?? 3, tall = o.y1 - o.y0 > 34, f = city.faces(o);
+      const kind = { building: 0, deck: 1, bridge: 2, home: 4, barn: 5, hotel: 0, hall: 6, motel: 7 }[o.kind] ?? 3, tall = o.y1 - o.y0 > 34, f = city.faces(o);
       c.copy(o.kind === 'deck' ? C('#b4b8bd') : o.kind === 'monument' ? C('#fff3d6') : o.kind === 'barn' ? C(v.signPalette[0]).lerp(C('#ffffff'), 0.12) : walls[Math.floor(o.tone * walls.length * 0.999)]).multiplyScalar(0.88 + ((o.tone * 37) % 1) * 0.16); mesh.setColorAt(i, c);
       aBox.setXYZW(i, o.x0, o.z0, o.x1, o.z1); aGround.setXYZW(i, city.height(o.x0, o.z0), city.height(o.x1, o.z0), city.height(o.x0, o.z1), city.height(o.x1, o.z1)); aStreet.setXYZW(i, ...f);
-      aInfo.setXYZW(i, (o.tone * 61) % 1, o.y1, kind, this.desert ? 2 : tall && (o.tone * 13) % 1 < 0.6 ? 1 : 0); c.copy(shops[Math.floor(((o.tone * 101) % 1) * shops.length)]); aShop.setXYZ(i, c.r, c.g, c.b);
+      aInfo.setXYZW(i, (o.tone * 61) % 1, o.y1, kind, night ? (o.kind === 'hotel' ? 4 : 3) : this.desert ? 2 : tall && (o.tone * 13) % 1 < 0.6 ? 1 : 0); c.copy(shops[Math.floor(((o.tone * 101) % 1) * shops.length)]); if (o.kind === 'hotel' || o.kind === 'hall') c.copy(tubes[Math.floor(o.tone * 97) % tubes.length]); aShop.setXYZ(i, c.r, c.g, c.b);
     });
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
   }
@@ -174,11 +197,11 @@ export class CityView {
       q.add(at(1, -0.5, 1), at(1, 0.5, 1), at(1, 0.5, 0), at(1, -0.5, 0), side);
     }
     if (!city.ramps.length) return;
-    const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; this.group.add(m);
+    const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); if (this.night) this.light.light(m.material, 7, false); m.castShadow = m.receiveShadow = true; this.group.add(m);
   }
 
   surround() {
-    const B = this.city.bounds, { sky: uSky, haze: uHaze, sunDir: uSun } = this, uTime = this.wave = { value: 0 }, uTint = { value: C(this.visual.sun) };
+    const B = this.city.bounds, { sky: uSky, haze: uHaze, sunDir: uSun } = this, uTime = this.wave, uTint = { value: C(this.visual.sun) };
     const vary = 'varying vec3 v; void main() { vec4 w = modelMatrix * vec4(position, 1.); v = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
     const water = this.desert ? null : new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uSky, uHaze, uSun, uTime, uTint }, vertexShader: vary, fragmentShader: `varying vec3 v; uniform vec3 uSky, uHaze, uSun, uTint; uniform float uTime; ${NOISE}
       void main() {
@@ -194,8 +217,8 @@ export class CityView {
       fragmentShader: `varying vec3 v; uniform vec3 uSky, uHaze, uSun, uTint; uniform float uTime, uCloud; ${NOISE}
       void main() {
         vec3 d = normalize(v); vec3 c = mix(uHaze, uSky, pow(smoothstep(-.02, .5, d.y), .75)); c = mix(c, uSky * .72, smoothstep(.45, 1., d.y));
-        if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.6 + uTime * .004; float n = noise(p) * .5 + noise(p * 2.1 + 3.) * .27 + noise(p * 4.3 + 7.) * .15 + noise(p * 9.) * .08, k = smoothstep(.52, .78, n) * smoothstep(.015, .16, d.y); c = mix(c, mix(uHaze * .82, vec3(1.02), smoothstep(.5, .85, n + d.y * .15)), k * .82 * uCloud); }
-        float s = max(dot(d, uSun), 0.); c += uTint * (pow(s, 900.) * 6. + pow(s, 12.) * .16); gl_FragColor = vec4(c, 1.);
+        if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.6 + uTime * .004; float n = noise(p) * .5 + noise(p * 2.1 + 3.) * .27 + noise(p * 4.3 + 7.) * .15 + noise(p * 9.) * .08, k = smoothstep(.52, .78, n) * smoothstep(.015, .16, d.y); c = mix(c, ${this.night ? 'uHaze * mix(.7, 1.5, smoothstep(.5, .85, n))' : 'mix(uHaze * .82, vec3(1.02), smoothstep(.5, .85, n + d.y * .15))'}, k * .82 * uCloud); }
+        float s = max(dot(d, uSun), 0.); ${this.night ? STARS : 'c += uTint * (pow(s, 900.) * 6. + pow(s, 12.) * .16);'} gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` })); this.dome.renderOrder = 5; /* after the city, so only open sky is shaded */ this.dome.frustumCulled = false; this.group.add(this.dome);
@@ -216,11 +239,11 @@ export class CityView {
   open() {
     const { city, col, visual: v, group } = this, st = this.street, many = (geo, list, shadow) => st.many(geo, list, st.flat, shadow), { land, fence } = outskirts(city, col, many);
     const ground = land.mesh(this.groundMaterial()); ground.receiveShadow = true; group.add(ground, fence.mesh(st.lit), wires(city, many).mesh(st.lit));
-    group.add(mesas(v.fog, v.sky).mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
-    for (const m of [roofs(city, v), landmarks(city, v)]) if (m) group.add(m);
+    group.add((this.night ? mesas(v.fog, v.sky, '#0d0b22', '#15112e') : mesas(v.fog, v.sky)).mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
+    for (const m of [roofs(city, v), this.night ? null : landmarks(city, v)]) if (m) { if (this.night) m.material.color.set('#8a80a8'); group.add(m); }
   }
   /** Give the graphics card its memory back. */
-  dispose() { this.group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); }
+  dispose() { this.light?.dispose(); this.group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); }
 
   /** Name boards on the corner of each destination. */
   signs(destinations) {

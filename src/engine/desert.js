@@ -39,8 +39,8 @@ export function outskirts(city, col, many) {
 }
 
 /** Flat-topped mountains along the horizon. */
-export function mesas(fog, sky) {
-  const q = new Quads(), N = 220, far = C(fog).lerp(C('#a4604d'), 0.5), pale = C(fog).lerp(C(sky), 0.18).lerp(C('#b98a80'), 0.3);
+export function mesas(fog, sky, near, away) {
+  const q = new Quads(), N = 220, far = near ? C(near) : C(fog).lerp(C('#a4604d'), 0.5), pale = away ? C(away) : C(fog).lerp(C(sky), 0.18).lerp(C('#b98a80'), 0.3);
   const step = (v) => { const s = v * 4, f = Math.floor(s), t = Math.min(1, Math.max(0, (s - f - 0.78) / 0.22)); return (f + t) / 4; };          // cliffs and ledges
   const ridge = (r, tall, seed, col) => { const y = (k) => { const a = ((k % N) / N) * Math.PI * 2; return PLAIN + tall * step(Math.max(0, Math.min(1, 0.3 + 0.42 * Math.sin(a * 5 + seed) + 0.3 * Math.sin(a * 11 + seed * 2.3)))) + tall * 0.04 * (1 + Math.sin(a * 41 + seed)); }, p = (k, up) => [Math.cos((k / N) * Math.PI * 2) * r, up, Math.sin((k / N) * Math.PI * 2) * r]; for (let k = 0; k < N; k++) q.add(p(k, PLAIN - 4), p(k + 1, PLAIN - 4), p(k + 1, y(k + 1)), p(k, y(k)), col); };
   ridge(3000, 330, 2, pale); ridge(2600, 210, 5.2, far); return q;
@@ -59,7 +59,7 @@ export function roofs(city, visual) {
 export function wires(city, many) {
   const poles = [], q = new Quads(), black = C('#2c2622'), z0 = city.Z[0].at, z1 = city.Z[city.Z.length - 1].at;
   city.X.forEach((r, i) => {
-    if (i % 2) return; const x = r.at - r.width / 2 - 1.7, n = Math.round((z1 - z0) / 40), top = (k) => { const z = z0 + 20 + k * 40; return [x, city.height(x, z), z]; };
+    if (i % 2 || i === city.strip) return; const x = r.at - r.width / 2 - 1.7, n = Math.round((z1 - z0) / 40), top = (k) => { const z = z0 + 20 + k * 40; return [x, city.height(x, z), z]; };
     if (x < city.bounds.x0 + 2) return;
     for (let k = 0; k < n; k++) { const a = top(k); poles.push(a); if (k === n - 1) continue; const b = top(k + 1); for (const o of [-0.85, 0.85]) { const p = (t, w) => [x + o, a[1] + (b[1] - a[1]) * t + 8.35 - 4 * 0.9 * t * (1 - t) + w, a[2] + (b[2] - a[2]) * t]; for (let s = 0; s < 4; s++) q.add(p(s / 4, 0), p((s + 1) / 4, 0), p((s + 1) / 4, 0.05), p(s / 4, 0.05), black); } }
   });

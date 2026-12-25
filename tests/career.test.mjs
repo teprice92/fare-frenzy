@@ -23,7 +23,7 @@ test('missing or broken ladder content falls back whole, and the maps still load
     const [got, said] = await quiet(() => loadProgression(async () => bad)); assert.equal(got.builtIn, true); assert.equal(got.ranks, builtIn.ranks); assert.equal(said.length, 1)
   }
   const [none, said] = await quiet(() => loadProgression(null)); assert.equal(none.builtIn, true); assert.equal(said.length, 0)
-  const [maps] = await quiet(() => loadMaps(async () => ({ ...real, licenseRanks: [], cabColors: null }))); assert.deepEqual(maps.map((m) => m.id), ['florence', 'kiteBay'])
+  const [maps] = await quiet(() => loadMaps(async () => ({ ...real, licenseRanks: [], cabColors: null }))); assert.deepEqual(maps.map((m) => m.id), ['florence', 'kiteBay', 'lasVegas'])
   assert.equal((await loadProgression(async () => ({ licenseRanks: builtIn.ranks, cabColors: builtIn.paints, resultsCopy: builtIn.copy }))).builtIn, false)   // the built-in set passes its own check
 })
 

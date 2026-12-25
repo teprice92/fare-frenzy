@@ -1,8 +1,8 @@
-# Fare Frenzy v0.4 content
+# Fare Frenzy v0.6 content
 
 ## Map selection
 
-Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
+Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`, `lasVegas`. All three are open on a new save. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
 
 Each entry has this shape.
 
@@ -15,7 +15,7 @@ validateContent()
 const batch = generateFares(Math.random, { groups: true })
 ```
 
-Entry functions work when destructured. IDs of stops and riders are local to the selected bundle. Rebuild lookup tables when changing maps. The module-level `validateContent()` checks both entries and their group routes. An entry’s `validateContent()` checks that entry alone. For authoring, pass a city, riders and traffic to the module-level validator.
+Entry functions work when destructured. IDs of stops and riders are local to the selected bundle. Rebuild lookup tables when changing maps. The module-level `validateContent()` checks all entries and their group routes. An entry’s `validateContent()` checks that entry alone. For authoring, pass a city, riders and traffic to the module-level validator.
 
 ## Legacy exports
 
@@ -55,6 +55,14 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 - Group fares add groupName. Use stops.length for size and stops.length minus the current zero-based stop index for aboard. Start all riders together. On each intermediate drop, advance the index and update rider, destination and guidance. Keep the same timer and combo. Award no money or seconds until the final stop. Timeout even on the last leg loses the whole fare.
 - validateContent(map = city, riders = passengers, cars = traffic) checks authoring constraints. validateFare(fare) checks references against shipped data and recomputes the quote. Both return true or throw. Generation runs both automatically.
 
+## Authoring Las Vegas
+
+Edit src/content/vegas.js. The hand-authored 9 × 9 grid uses 200 m blocks and four lanes across 36 m. Column 4 at x = 0 is the Strip. Keep the first five destinations in north-to-south order for billboard copy. Four pickups alternate with them along the 1.6 km straight. The grid has 40 pickup sites and 36 destinations. Ramps face inward at 20 and 68. Stage Door and Pit Pass cut diagonally into and out of the boulevard.
+
+Use `maps.find(m => m.id === 'lasVegas')`. The night palette uses the shared visual keys, including `fog` for haze. The guidance preset is `arrowThemes.vegas` (style `neon`). The engine owns lighting and model resolution. Check raw contrast with tests/visuals.test.mjs and verify the lit scene separately.
+
+Flashbulb Press, Trapdoor Double Act and Midnight Relay reuse the Kite Bay parties in source order with local stops. Passenger lines override the shared roster by ID. The same license ranks, paint unlocks and shift grades apply across all maps. Run `validateContent()` to check progression and all bundled routes.
+
 ## Authoring Florence
 
 Edit src/content/florence.js. The 10 × 10 grid is a playable adaptation of Taylor’s irregular street network. The conversion is baked into the module. No JSON fetch is needed in play. In assets/pc-import/data/florence_layout.json, map horizontal X and Y to column and row via `4.5 * (1 + coordinate / half)`, with half = 60000. Use 200 m blocks and a shallow rise toward the outskirts.
@@ -93,7 +101,7 @@ Set `city.arrow` to an entry from `arrowThemes`. Each has a nonblank style strin
 | vegas | neon | arrow-neon |
 | tokyo | tokyo | arrow-tokyo |
 
-Florence and Kite Bay are playable. The engine resolves shipped IDs to `assets/models/<id>.glb.b64.txt`. The built-in style or default chevron stays visible while loading or on failure. All maps share the engine-loaded `fare-marker` with a plain geometry fallback. No marker path is needed in content.
+Florence, Kite Bay and Las Vegas are playable. The engine resolves shipped IDs to `assets/models/<id>.glb.b64.txt`. The built-in style or default chevron stays visible while loading or on failure. All maps share the engine-loaded `fare-marker` with a plain geometry fallback. No marker path is needed in content.
 
 ## Riders and balance
 

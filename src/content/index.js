@@ -1,3 +1,4 @@
+import { lasVegas, vegasPassengers, vegasGroups } from './vegas.js'
 import { licenseRanks, cabColors, resultsCopy } from './progression.js'
 export * from './progression.js'
 import { city, traffic, roadDistance } from './city.js'
@@ -181,7 +182,8 @@ function mapBundle(id, city, passengers, groups) {
 const kiteBay = mapBundle('kiteBay', city, passengers, groups)
 export const maps = [
   mapBundle('florence', florence, florencePassengers, florenceGroups),
-  kiteBay
+  kiteBay,
+  mapBundle('lasVegas', lasVegas, vegasPassengers, vegasGroups)
 ]
 export const { generateFares, validateFare } = kiteBay
 

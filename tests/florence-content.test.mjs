@@ -6,7 +6,7 @@ import * as content from '../src/content/index.js'
 const [florence, bay] = content.maps
 
 test('title order, legacy exports and independent gateway bundles', () => {
-  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay'])
+  assert.deepEqual(content.maps.map(m => m.id), ['florence', 'kiteBay', 'lasVegas'])
   assert.equal(content.validateContent(), true)
   for (const m of content.maps) {
     assert.equal(m.validateContent(), true)
@@ -61,6 +61,6 @@ test('each map keeps tier quotas, party order and pricing across restocks', () =
       assert.equal(parties.length, groups ? 3 : 0)
       return parties.map(f => [f.stops.map(s => s.passengerId), f.meters, f.baseCents, f.seconds])
     })
-    assert.deepEqual(...batches)
+    for (const batch of batches.slice(1)) assert.deepEqual(batch, batches[0])
   }
 })

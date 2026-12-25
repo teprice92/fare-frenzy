@@ -22,7 +22,8 @@ export class City {
     this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
     this.shortcuts = def.shortcuts || [];
     this.rand = rng(def.seed ?? 1977);
-    this.buildGraph(); this.landmarks = this.theme === 'desert' ? this.placeLandmarks(def.destinations || []) : [];
+    this.buildGraph(); this.strip = this.theme === 'neon' ? this.findStrip(def.destinations || []) : -1; this.resorts = []; this.motels = [];
+    this.landmarks = THEMES[this.theme].landmarks ? this.placeLandmarks(def.destinations || [], THEMES[this.theme].landmarks) : [];
     for (const r of def.ramps || []) this.roadRamp(r);
     for (let j = 0; j < this.Z.length - 1; j++) for (let i = 0; i < this.X.length - 1; i++) this.block(i, j);
   }
@@ -144,6 +145,7 @@ export class City {
   blockKind(i, j) {
     const set = this.def.blocks?.[j]?.[i]; if (set) return set;
     if (this.theme === 'desert') return this.desertKind(i, j);
+    if (this.theme === 'neon') return this.neonKind(i, j);
     const R = this.rand, c = [this.H[j][i], this.H[j][i + 1], this.H[j + 1][i], this.H[j + 1][i + 1]], drop = Math.max(...c) - Math.min(...c);
     const b = this.blockRect(i, j), cut = this.blocksShortcut(b.x0, b.x1, b.z0, b.z1), r = R();
     if (cut) return 'mid';
@@ -162,7 +164,8 @@ export class City {
     (this.kinds ||= []).push({ i, j, kind });
     const tall = this.heights[kind];
     for (const l of this.landmarks) if (l.i === i && l.j === j) this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark');
-    if (this.theme === 'desert' && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
+    if (this.theme === 'neon' && this.neonBlock(kind, i, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
+    if (this.theme !== 'coast' && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
     if (tall) {                                           // lots with drivable alleys between
       const n = kind === 'tower' ? 3 : 4, gap = 9, lw = (w - gap * (n - 1)) / n, ld = (d - gap * (n - 1)) / n;
       for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
@@ -196,10 +199,10 @@ export class City {
 
   // ---- desert blocks: low, open in the middle, homes and fields further out ----
   /** The corner of a block beside each destination that has a landmark. Kept clear of everything else. */
-  placeLandmarks(destinations) {
-    const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4] };
+  placeLandmarks(destinations, kinds) {
+    const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4], wheel: [74, 18, 1.6], chapel: [15, 22, 7], fountain: [44, 44, 0.7] };
     for (const d of destinations) {
-      const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node) continue;
+      const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node || !kinds.includes(kind)) continue;
       const sx = node.i === this.X.length - 1 ? -1 : 1, sz = node.j === 0 ? 1 : -1, [w, l, h] = S[kind], a = d.x + sx * (o + 3), b = d.z + sz * (o + 3);
       const r = { kind, i: node.i - (sx < 0 ? 1 : 0), j: node.j - (sz < 0 ? 1 : 0), x0: Math.min(a, a + sx * w), x1: Math.max(a, a + sx * w), z0: Math.min(b, b + sz * l), z1: Math.max(b, b + sz * l), sx, sz, h };
       if (!this.blocksShortcut(r.x0, r.x1, r.z0, r.z1)) out.push(r);
@@ -243,6 +246,48 @@ export class City {
       this.addRamp({ x: mx, z: mz, dir: R.pick(['n', 's', 'e', 'w']), width: 10, length: 14, height: 3 }); return true;
     }
     return false;
+  }
+
+  // ---- neon blocks: one boulevard of resorts, ordinary night-time blocks behind it ----
+  /** The boulevard: the inner north-south road with the most destinations on it, nearest the middle if several have as many. */
+  findStrip(destinations) {
+    const mid = (this.X.length - 1) / 2; let best = -1, most = -1;
+    this.X.forEach((r, i) => { if (i === 0 || i === this.X.length - 1) return; const n = destinations.filter((d) => d.x === r.at).length - Math.abs(i - mid) / 100; if (n > most) { most = n; best = i; } });
+    return best;
+  }
+  neonKind(i, j) {
+    const r = this.rand(), nx = this.X.length - 1, nz = this.Z.length - 1, d = Math.hypot((i + 0.5) / nx - 0.5, ((j + 0.5) / nz - 0.5) * 0.7), b = this.blockRect(i, j), own = this.landmarks.filter((l) => l.i === i && l.j === j), H = this.H, c = [H[j][i], H[j][i + 1], H[j + 1][i], H[j + 1][i + 1]];
+    if (this.blocksShortcut(b.x0, b.x1, b.z0, b.z1)) return d < 0.3 ? 'mid' : 'low';
+    if (own.some((l) => l.kind === 'wheel' || l.kind === 'fountain')) return 'garden';
+    if (!own.length && (i === this.strip - 1 || i === this.strip)) return 'resort';
+    if (own.length) return 'low';
+    if (r < 0.12 && Math.max(...c) - Math.min(...c) <= 9) return 'deck';
+    if (d < 0.28) return r < 0.5 ? 'tower' : r < 0.9 ? 'mid' : 'lot';
+    return r < 0.34 ? 'mid' : r < 0.56 ? 'motel' : r < 0.74 ? 'low' : r < 0.8 ? 'lot' : r < 0.88 ? 'park' : 'homes';
+  }
+  /** @returns true if it filled the block. Resorts and motels also leave a record of their parts for neon.js to light. */
+  neonBlock(kind, i, { x0, x1, z0, z1, mx, mz, w, d }, R, tree) {
+    if (kind === 'garden') {                              // open ground round a wheel or a fountain
+      for (let k = 0; k < 40; k++) { const x = R.range(x0, x1), z = R.range(z0, z1); if (!this.landmarks.some((l) => x > l.x0 - 5 && x < l.x1 + 5 && z > l.z0 - 5 && z < l.z1 + 5)) tree(x, z); }
+      return true;
+    }
+    if (kind === 'motel') {                               // two floors round a parking court, open to the south
+      const h = 6.4, t = 13, m = 12, r = { x: mx, z: z1 - 6, tone: R(), wings: [] }, put = (a, b, c, e) => r.wings.push(this.addBox(a, b, c, e, h, 'motel', r.tone));
+      put(x0 + m, x1 - m, z0 + m, z0 + m + t); put(x0 + m, x0 + m + t, z0 + m + t, z1 - 34); put(x1 - m - t, x1 - m, z0 + m + t, z1 - 34);
+      for (let k = 0; k < 18; k++) if (R() < 0.45) this.parked.push({ x: x0 + 34 + k * 5, z: z0 + m + t + 6, yaw: Math.PI }); for (let k = 0; k < 5; k++) tree(mx + (k - 2) * 9, mz + R.range(-4, 4));
+      this.motels.push(r); return true;
+    }
+    if (kind !== 'resort') return false;
+    // u runs from the boulevard's sidewalk into the block. Forecourt, then a low casino hall, then towers, then a yard and shops on the street behind.
+    const west = i < this.strip, box = (u0, u1, a, b, h, k, tone, under) => { const p = west ? x1 - u0 : x0 + u0, q = west ? x1 - u1 : x0 + u1; return this.addBox(Math.min(p, q), Math.max(p, q), z0 + a, z0 + b, h, k, tone, under); };
+    const tone = R(), style = Math.floor(R() * 4), tall = R.range(58, 96), hall = R.range(11, 15), flip = R() < 0.5, at = (a, b) => (flip ? [d - b, d - a] : [a, b]), towers = [], up = (u0, u1, a, b, h) => towers.push(box(u0, u1, ...at(a, b), h, 'hotel', tone));
+    const r = { west, tone, style, front: west ? x1 - 30 : x0 + 30, hall: box(30, 80, 10, d - 10, hall, 'hall', tone), towers, canopy: box(9, 30, d / 2 - 19, d / 2 + 19, 6.6, 'canopy', tone, 5.4), sign: { x: west ? x1 - 6 : x0 + 6, z: flip ? z0 + 22 : z1 - 22 }, z: mz };
+    if (style === 0) up(56, 78, 22, d - 22, tall); else if (style === 1) { up(48, 78, 20, 52, tall * 1.12); up(48, 78, d - 52, d - 20, tall * 0.9); }
+    else if (style === 2) { up(52, 74, 16, 56, tall * 1.15); up(58, 80, 56, 98, tall * 0.88); up(64, 86, 98, d - 16, tall * 0.62); } else { up(58, 78, 18, d - 18, tall * 0.8); up(42, 94, d / 2 - 13, d / 2 + 13, tall * 1.1); }
+    box(0, 17, ...at(0, 34), R.range(6, 9), 'building', R()); for (let k = 0; k < 4; k++) box(w - 22, w, 3 + k * 38, 35 + k * 38, R.range(6, 15), 'building', R());
+    this.addSolid(Object.assign(r.sign, { x0: r.sign.x - 1.1, x1: r.sign.x + 1.1, z0: r.sign.z - 2.6, z1: r.sign.z + 2.6, y0: this.height(r.sign.x, r.sign.z) - 1, y1: this.height(r.sign.x, r.sign.z) + 24, kind: 'pylon' }));
+    const yard = west ? x0 + 36 : x1 - 36; for (let k = 0; k < 24; k++) if (R() < 0.55) this.parked.push({ x: yard, z: z0 + 14 + k * 5.4, yaw: west ? Math.PI / 2 : -Math.PI / 2 }); for (let k = 0; k < 6; k++) tree(west ? x1 - 23 : x0 + 23, z0 + 8 + k * 9 + (k > 2 ? d - 61 : 0));
+    this.resorts.push(r); return true;
   }
 
   // ---- roads ----

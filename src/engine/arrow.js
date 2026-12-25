@@ -30,7 +30,7 @@ export const MODELS = { wood: 'arrow-wood', neon: 'arrow-neon', tokyo: 'arrow-to
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
 /** Vertex-coloured arrows are lit signs: part of their own colour shines whatever the sun does. */
-const glowOwn = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .45;'); }; };
+const glowOwn = (m, power) => { m.customProgramCacheKey = () => `arrow ${power}`; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${power.toFixed(2)};`); }; };
 
 export class Arrow {
   constructor(conf = {}) {
@@ -49,11 +49,11 @@ export class Arrow {
       if (model.outline && !o.userData.trim) o.add(rim(o.geometry));
     }
   }
-  async load({ asset, front = 'x', color }) {
+  async load({ asset, front = 'x', color, style }) {
     try {
       const scene = await loadModel(asset); if (this.gone) return; const g = new THREE.Group(), b = new THREE.Box3().setFromObject(scene), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
       scene.position.sub(c); g.add(scene); g.rotation.y = TURN[front] ?? 0; const k = 2.2 / Math.max(size.x, size.z); g.scale.setScalar(k);
-      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#000000' : color, emissiveIntensity: 0.4 }); if (vc) glowOwn(o.material); } });
+      scene.traverse((o) => { if (o.isMesh && !o.material.map) { const vc = !!o.geometry.attributes.color; o.material = new THREE.MeshLambertMaterial({ vertexColors: vc, color: vc ? '#ffffff' : color, emissive: vc ? '#000000' : color, emissiveIntensity: 0.4 }); if (vc) glowOwn(o.material, style === 'neon' ? 1.7 : 0.45); } });
       const w = new THREE.Group(); w.add(g); this.use(w);
     } catch (e) { console.warn(`[fare-frenzy] arrow model not loaded, using the built-in one: ${e.message}`); }
   }

@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.5.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.6.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,55 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.6.0 Las Vegas at night
+
+Las Vegas is the third map, open from the start. Its streets, stops, names and colours are content (`src/content/vegas.js`); everything drawn on them is code. Every name and shape is made up: no real casinos, brands or logos.
+
+**The neon theme.** `themeOf` in `look.js` picks it when the map's sky and haze are both dark, when `city.visual.theme` is `neon`, or when the arrow style is `neon` and no colours are given. Missing colours then come from `NIGHT` in `look.js` instead of the daytime set.
+
+**Layout** (`neonKind` and `neonBlock` in `city.js`). The boulevard is the inner north-south road with the most destinations; for this content that is column 4, x = 0. Blocks along it are resorts: a forecourt with a canopy you can drive under, a casino hall, towers, and a yard with shops on the street behind. Further out are towers, shops, motels, decks and homes. A destination called a wheel, chapel, fountain, diner, malt or tacos gets that building beside it. Halls, towers, motels and sign pylons on the boulevard are solid. Palms, lamps, motel signs and canopy posts are not.
+
+**Light**
+
+| What | How |
+|---|---|
+| Street lamps and neon spill | `LightMap` in `neon.js`: a picture of the map from above, 1024 x 1024, painted once when the map is built. Ground, walls, traffic, pedestrians and street furniture each read it once, so the number of lamps costs nothing per frame. Riders and the player's cab don't read it |
+| Windows, shop fronts, casino doors | Worked out per pixel in the facade shader in `cityView.js` |
+| Tubes, chasing bulbs, frames | `Tubes` in `neon.js`: one mesh for the city, plus one for the wheel |
+| The player's cab | Headlamps, and a small light above it in the colour of whatever it is passing. These two lights exist only on night maps |
+| Traffic | Head and tail lamps and a pool of light, one extra draw call |
+| Sky | Stars, moon, city glow, three slow searchlights, and the lights of the valley beyond the map |
+
+Tube colours come from the hues of `signPalette` and `accent`. Hues from red to green are dropped, so nothing on a wall looks like a fare ring. Bulbs are amber. Nothing blinks hard, and with the system's reduced-motion setting the bulbs, wheel, jets and searchlights hold still.
+
+`THEMES` in `look.js` sets the strength of sky and moon and the fog distances per theme (`air`, `sun`, `haze`). To make another map a night map, give its theme `night: true`.
+
+**Neon arrow.** `arrow-neon` was already shipped in v0.3. It now glows much more than the other vertex-coloured arrows.
+
+**Unchanged.** `car.js`, `lean.js`, `input.js`, `sim.js`, `shift.js`, `traffic.js` and `fares.js` are byte-identical to v0.5.0. Florence's and Kite Bay's layouts are pinned by tests, and one staged street view of each came out identical to v0.5.0, pixel for pixel.
+
+**Cost.** One street view per row, 1280 x 720, headless Chromium drawing in software on 4 CPU cores. Use it only to compare rows. It is not a frame rate, and no real GPU was tested.
+
+| | Whole frame | Game code and driver | Draw calls | Triangles, with shadows |
+|---|---|---|---|---|
+| Kite Bay, v0.5.0 | 1689 ms | 4.9 ms | 205 | 765,000 |
+| Kite Bay, v0.6.0 | 1698 ms | 4.1 ms | 205 | 769,000 |
+| Florence, v0.5.0 | 1499 ms | 3.8 ms | 290 | 735,000 |
+| Florence, v0.6.0 | 1506 ms | 4.1 ms | 290 | 735,000 |
+| Las Vegas, boulevard | 1997 ms | 4.1 ms | 285 | 845,000 |
+| Las Vegas, side street | 1824 ms | 3.7 ms | 216 | 744,000 |
+
+The boulevard costs about 18% more than Kite Bay in software. If it is slow on a real machine, the first things to cut are the two extra lights (`setNight` in `game.js`) and the four extra light-map reads for the shine on asphalt (`GLOSS` in `cityView.js`). The automatic quality drop works as on the other maps.
+
+**Worth pulling from Taylor's PC later** (project folder `RoadRageRemix`; paths are from `docs/PC-PROJECT-GUIDE.md`). None of it blocks this version.
+
+- `Saved/Vegas/Casinos/`: his eight original resorts (`c1` to `c8`) and props (`p1_Pylon`, `p2_Fountain`, `p3_Canopy`, `p4_Dice`). The best upgrade available. Each needs shrinking by `tools/build-models.py` first, and `city.resorts` gives the sites.
+- The Vegas layout JSON made from OpenStreetMap, to bring the street plan closer to his.
+- `BP_RRR_Fare_Vegas`: the betting-circle ring and spinning chip, for a pickup marker per map.
+- The Vegas passengers (Crooner, Showgirl, HighRoller), for the v0.8 people round.
+
+`docs/PC-PROJECT-GUIDE.md` says those casinos are original designs, but look them over again before they go in a public repo. His destination list includes real landmark names, so keep using the made-up ones.
 
 ## v0.5.0 license ladder and garage
 
@@ -34,7 +83,7 @@ To start over: `localStorage.removeItem('ff-career-1')`. Pages opened with `?bot
 
 **Screens.** The title shows the rank and what the next one still takes. Results show where the money came from, the best shift, the grade, the rank, a bar per minimum with this shift's share in green, and any new paint with a button to use it. The near-miss line appears when at most one shift is missing and earnings and deliveries are both at 75% or more. GARAGE replaces the CAB row on the title: left and right there switch between open paints, Enter opens the full list. Selecting a locked paint in the garage previews it on the cab. The model choice moved into the garage.
 
-**Unlocks only add.** Both maps, both models and every mode are open from the start. Paints are looks only.
+**Unlocks only add.** All maps, both models and every mode are open from the start. Paints are looks only.
 
 **Paint.** One shader line replaces the yellow of the model's texture (`yellow` in `CABS`), so no extra textures ship. Checks, chrome, glass and the red lamps keep their colours; the small amber lamps follow the paint. The first paint leaves the model exactly as it came from Taylor's PC, which is a little more orange than the swatch `#ffcc19`. A `.glb` dropped on the window is never repainted.
 
@@ -76,7 +125,7 @@ Buildings, homes, barns and landmarks are solid; porches, posts and plants are d
 
 **Unchanged.** `car.js`, `lean.js`, `input.js`, `traffic.js`, `peds.js`, `shift.js`, `sim.js`, `bot.js` and `camera.js` are byte-identical to v0.3.0. Kite Bay's layout is pinned to v0.3.0 by a test.
 
-**To add a map:** add its bundle to `maps` in the content. For a new look, add a theme to `THEMES` in `look.js` and branch on `city.theme`. Three or more maps will squeeze the pictures on the title screen.
+**To add a map:** add its bundle to `maps` in the content. For a new look, add a theme to `THEMES` in `look.js` and branch on `city.theme`. Three pictures fit on the title screen; a fourth will need a second row or shorter labels.
 
 ## v0.3.0 graphics and the PC models
 
@@ -173,7 +222,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. `?map=florence|kitebay` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
+`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
 
 `window.FARE` is the live `Game`.
 
@@ -190,7 +239,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 | `game.js` | Screens, map switching, frame loop, events to pictures and sound |
 | `mapCard.js` | The map pictures on the title screen |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
-| `cityView.js`, `street.js`, `desert.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
 | `look.js` | Content colours with fallbacks. No Three.js |
 | `models.js` | Loads GLBs, as text or binary |
 | `input.js`, `hud.js`, `audio.js`, `style.css`, `money.js` | Controls, overlay, synthesised sound, dollar text |
@@ -232,7 +281,7 @@ The interface is `src/content/index.js`, described in `docs/CONTENT.md`. `conten
 
 Optional fields the engine also reads from `city`:
 
-- `blocks[row][column]`: `tower mid low park plaza deck passage lot`, and in the desert also `homes farm`. Otherwise picked from slope and distance to downtown.
+- `blocks[row][column]`: `tower mid low park plaza deck passage lot`, in the desert also `homes farm`, and in neon also `resort motel homes garden`. Otherwise picked from slope and distance to downtown.
 - `spawn: { x, z, heading }`: heading 0 faces +z. Otherwise a gentle street leading to a short fare.
 - `seed`: changes the filler buildings.
 
@@ -244,6 +293,19 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **To ship a new model:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` (`kite`, `chevron`) or `MODELS` (`wood`, `neon`, `tokyo`) in `arrow.js`. `asset` is a GLB path or short name and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.6.0
+
+Node and headless Chromium with software GL, 2026-12-25, on the finished Las Vegas content.
+
+- `node --test tests/*.test.mjs`: 89 of 89. New in `tests/maps.test.mjs`: how the night theme is chosen, content without Las Vegas or with a broken one, every Las Vegas street at full gas and boost, clear roads, forecourts and shortcuts, driving under every canopy, a whole shift, Florence's layout pinned.
+- A whole bot shift on Las Vegas through the browser's frame code: 67 s, two deliveries, $524.26, results, restart, back to title. Only every 900th frame was drawn. No page errors.
+- 8 bot shifts on Las Vegas in Node all ran to the end: 2 to 4 deliveries, $324 to $655, 67 to 77 s.
+- Maps chosen by click, key handler and URL, and remembered after a reload. Six switches left geometry and texture counts steady, and the two night lights leave with the map. A switch to Las Vegas took about 0.3 s here.
+- Fallbacks in the browser: no Las Vegas entry (the other two play), Las Vegas without `visual` (night colours), the arrow file missing (built-in arrow).
+- Pictures: `docs/fare-frenzy-v06-*.png`. They use the fallback font, and scenes are staged by placing the cab. `aerial`, `resort`, `wheel`, `motel` and `fountain` use a test camera.
+
+Not checked: the frame rate on a real GPU, phone or tablet; a person driving Las Vegas; whether the rings, arrow and signs read well on a real screen in a bright room.
 
 ## Checked for v0.4.0
 
@@ -351,5 +413,7 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - Florence is Taylor's street plan snapped to a 200 m grid, not his exact roads: the engine only draws regular grids. His PC buildings are not used either; these are drawn in code.
 - Pitched roofs on homes and barns are only drawn. A cab that lands on one sinks to the flat top beneath.
 - The wooden arrow's tan is close to the sand and the orange fare class. The dark HUD card and STOP HERE help, but watch for it in a playtest.
-- The city is always sunny midday. Night maps will need lamp light and lit windows.
+- Each map has one time of day: Florence and Kite Bay are always midday, Las Vegas always night.
+- Riders don't pick up neon colours as pedestrians do; only the headlamps, moon and sky light them.
+- Las Vegas's headlamps sit higher than real ones and cast no shadows, so their light passes through thin things.
 - No music, voices, minigames or saved scores. No service worker yet.

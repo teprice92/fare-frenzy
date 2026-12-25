@@ -1,6 +1,14 @@
+# v0.6 Las Vegas handoff
+
+Use the third entry in `maps` from src/content/index.js, ID `lasVegas`, display name Las Vegas. Title order stays Florence, Kite Bay, Las Vegas. All three start open. Legacy exports still target Kite Bay. Use the selected bundle’s bound fare functions. Party composition, leg lengths, tiers, tips and progression are unchanged.
+
+For night lighting select by `lasVegas` or `city.arrow.style === 'neon'`. The existing `arrowThemes.vegas` resolves to arrow-neon. Use `city.visual` for sky, fog, sun, road, sidewalk, accent, buildingPalette and signPalette. No extra lighting keys. The flat Strip runs along x = 0 from z = −800 to +800 with the first five billboard stops at 400 m intervals. Keep white sign lettering and colored rings legible after lighting.
+
+The layout and venue names are original. Later pull Taylor’s Unreal Vegas road coordinates, scale and axes, pickup and landmark anchors, night lighting references and any cleared skyline meshes from his PC. Keep public signs fictional. The shipped neon arrow works independently of those assets.
+
 # v0.5 career handoff
 
-Import `licenseRanks`, `cabColors`, `resultsCopy`, `validateProgression` from src/content/index.js. Take the last rank meeting ALL inclusive career minima. Rank rows are `{id,name,shifts,earningsCents,deliveries,flavor,rankUp}`. Count completed fares, one per party. Paint rows are `{id,name,color,rankId}` with CSS hex color. Unlock through the current rank, default to cabColors[0] (yellow). Save paint ID. Both maps start open. Use the earned rank's rankUp on promotion and resultsCopy.nearMiss or resultsCopy.nextRank (replace {rank} with next name), or resultsCopy.maxRank at the top. Keep license(totalCents) for shift grades.
+Import `licenseRanks`, `cabColors`, `resultsCopy`, `validateProgression` from src/content/index.js. Take the last rank meeting ALL inclusive career minima. Rank rows are `{id,name,shifts,earningsCents,deliveries,flavor,rankUp}`. Count completed fares, one per party. Paint rows are `{id,name,color,rankId}` with CSS hex color. Unlock through the current rank, default to cabColors[0] (yellow). Save paint ID. All maps start open. Use the earned rank's rankUp on promotion and resultsCopy.nearMiss or resultsCopy.nextRank (replace {rank} with next name), or resultsCopy.maxRank at the top. Keep license(totalCents) for shift grades.
 
 # v0.4 map selection
 

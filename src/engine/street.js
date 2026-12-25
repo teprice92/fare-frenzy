@@ -3,12 +3,18 @@
 import * as THREE from 'three';
 import { PLANTS, TIMBER } from './desert.js';
 import { box, merge, Quads, tint } from './geo.js';
-import { hash } from './look.js';
+import { hash, THEMES } from './look.js';
+import { tubesOf } from './neon.js';
 
 const C = (h) => new THREE.Color(h), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const place = (mesh, i, x, y, z, yaw = 0, s = 1, sy = s) => mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S.set(s, sy, s)));
 const cone = (a, b, h, x, y, z, color, n = 7) => tint(new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z), color);
 const leaf = (r, x, y, z, color, n = 0) => tint(new THREE.IcosahedronGeometry(r, n).scale(1, 0.85, 1).translate(x, y, z), color);
+
+function palm() {
+  const fronds = [0, 1, 2, 3, 4, 5, 6].flatMap((k) => { const a = k / 7 * Math.PI * 2; return [0, 1].map((n) => tint(new THREE.BoxGeometry(0.62 - n * 0.2, 0.06, 1.7).rotateX(0.05 + n * 0.75).translate(0, 7.55 - n * 0.55, 0.85 + n * 1.35).rotateY(a), n ? '#5aa548' : '#4c953f')); });
+  return merge([cone(0.17, 0.3, 7.6, 0, 3.8, 0, '#a98a62', 7), leaf(0.4, 0, 7.4, 0, '#8a6a3c'), ...fronds]);
+}
 
 /** Made-up trades and slogans: no real brands. */
 const SHOPS = ['NOODLE BAR', 'BOOK NOOK', 'LAUNDROMAT', 'FRESH FISH', 'KITE SHOP', 'DONUTS', 'BARBER', 'OLD RECORDS', 'REPAIRS', 'FLOWERS', 'HARDWARE', 'HOT SLICES', 'COFFEE', 'TAILOR', 'JOKE SHOP', 'PHARMACY', 'DELI', 'BAKERY', 'BICYCLES', 'PET SUPPLY'];
@@ -16,21 +22,26 @@ const ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['HOLD ON', 'TO YOUR HAT'], ['EAT MO
 const DESERT_SHOPS = ['FEED & SEED', 'SADDLERY', 'COLD DRINKS', 'TAMALES', 'TURQUOISE', 'BOOTS & HATS', 'BARBER', 'OLD RECORDS', 'REPAIRS', 'CACTUS JELLY', 'HARDWARE', 'DRY GOODS', 'COFFEE', 'POTTERY', 'ICE HOUSE', 'PHARMACY', 'ANTIQUES', 'BAKERY', 'ASSAY OFFICE', 'ROCK SHOP'];
 const DESERT_ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['HOLD ON', 'TO YOUR HAT'], ['BUT IT IS', 'A DRY HEAT']];
 
+const NEON_SHOPS = ['NOODLE BAR', 'WIG SHOP', 'LAUNDROMAT', 'PAWN', 'MAGIC SUPPLY', 'DONUTS', 'BARBER', 'OLD RECORDS', 'TATTOO', 'FLOWERS', 'TUXEDOS', 'HOT SLICES', 'COFFEE', 'TAILOR', 'JOKE SHOP', 'PHARMACY', 'KARAOKE', 'SEQUINS', 'ARCADE', 'SOUVENIRS'];
+const NEON_ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['HOLD ON', 'TO YOUR HAT'], ['OPEN', 'ALL NITE']];
+
 export class Street {
-  constructor(city, visual) {
-    this.city = city; this.v = visual; this.group = new THREE.Group(); this.half = city.X[0].width / 2; this.desert = city.theme === 'desert'; this.patch = this.desert ? 300 : 400; this.far = []; this.names = this.desert ? DESERT_SHOPS : SHOPS;
+  /** @param light the LightMap of a night map, else nothing */
+  constructor(city, visual, light) {
+    this.city = city; this.v = visual; this.group = new THREE.Group(); this.half = city.X[0].width / 2; this.desert = city.theme === 'desert'; this.night = !!THEMES[city.theme].night; this.light = light; this.open = this.desert || this.night; this.patch = this.open ? 300 : 400; this.far = []; this.names = this.desert ? DESERT_SHOPS : this.night ? NEON_SHOPS : SHOPS;
     this.lit = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    if (this.night) { light.light(this.lit, 7, false); light.light(this.flat); }
     this.trim(); this.shops(); this.furniture(); this.signals();
   }
   /** Copies of one shape, split into patches of the map so what is out of view costs nothing. */
   many(geo, list, material = this.flat, shadow = true) {
     const near = new Map(), { patch } = this; for (const a of list) { const k = `${Math.floor(a[0] / patch)},${Math.floor(a[2] / patch)}`; if (!near.has(k)) near.set(k, []); near.get(k).push(a); }
-    for (const l of near.values()) { const m = new THREE.InstancedMesh(geo, material, l.length); l.forEach((a, i) => place(m, i, ...a)); m.castShadow = shadow; m.computeBoundingSphere(); this.group.add(m); if (this.desert) { geo.boundingSphere || geo.computeBoundingSphere(); this.far.push({ m, reach: Math.min(900, 250 + geo.boundingSphere.radius * 160) + m.boundingSphere.radius }); } }
+    for (const l of near.values()) { const m = new THREE.InstancedMesh(geo, material, l.length); l.forEach((a, i) => place(m, i, ...a)); m.castShadow = shadow; m.computeBoundingSphere(); this.group.add(m); if (this.open) { geo.boundingSphere || geo.computeBoundingSphere(); this.far.push({ m, reach: Math.min(900, 250 + geo.boundingSphere.radius * 160) + m.boundingSphere.radius }); } }
   }
 
   /** Cornices, and tanks, vents and stair heads on the taller roofs. */
   trim() {
-    const { city } = this, rims = [], kit = [[], [], []], plain = city.boxes.filter((o) => o.kind === 'building' && !o.floating);
+    const { city } = this, rims = [], kit = [[], [], []], plain = city.boxes.filter((o) => (o.kind === 'building' || o.kind === 'hotel') && !o.floating);
     for (const o of plain) {
       rims.push(o); const w = o.x1 - o.x0, d = o.z1 - o.z0, capped = plain.some((b) => b !== o && b.x0 > o.x0 && b.x1 < o.x1 && b.z0 > o.z0 && b.z1 < o.z1); if (o.y1 - o.y0 < 16 || capped) continue;
       for (let k = 0; k < 3; k++) { const r = hash(o.x0 + o.z0 * 7, k); if (r < [0.3, 0.7, 0.45][k]) kit[k].push([o.x0 + w * (0.22 + 0.56 * hash(o.x0, k + 9)), o.y1, o.z0 + d * (0.22 + 0.56 * hash(o.z0, k + 5)), Math.floor(r * 8) * Math.PI / 2]); }
@@ -49,7 +60,7 @@ export class Street {
     const W = 1024, H = 2048, cv = document.createElement('canvas'), g = cv.getContext('2d'), v = this.v; cv.width = W; cv.height = H; g.textAlign = 'center'; g.textBaseline = 'middle';
     const write = (text, x, y, max, size) => { do g.font = `800 ${size -= 2}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`; while (g.measureText(text).width > max); g.fillText(text, x, y); };
     g.fillStyle = '#fff'; this.names.forEach((t, k) => write(t, 256 + (k % 2) * 512, 48 + Math.floor(k / 2) * 96, 480, 92));
-    const ads = [...(this.desert ? DESERT_ADS : ADS), ...(this.city.def.destinations || []).slice(0, 5).map((d) => { const w = d.name.split(' '), last = w.pop(); return [w.join(' ') || 'VISIT', last]; })].slice(0, 8);
+    const ads = [...(this.desert ? DESERT_ADS : this.night ? NEON_ADS : ADS), ...(this.city.def.destinations || []).slice(0, 5).map((d) => { const w = d.name.split(' '), last = w.pop(); return [w.join(' ') || 'VISIT', last]; })].slice(0, 8);
     ads.forEach(([a, b], k) => {
       const x = (k % 2) * 512, y = 1024 + Math.floor(k / 2) * 256, back = v.signPalette[k % v.signPalette.length]; g.fillStyle = back; g.fillRect(x, y, 512, 256);
       g.save(); g.beginPath(); g.rect(x, y, 512, 256); g.clip(); g.globalAlpha = 0.22; g.fillStyle = '#fff'; g.beginPath(); if (k % 3 === 0) g.arc(x + 400, y + 70, 150, 0, 7); else if (k % 3 === 1) { g.moveTo(x, y + 256); g.lineTo(x + 300, y); g.lineTo(x + 420, y); g.lineTo(x + 120, y + 256); } else g.rect(x, y + 170, 512, 86); g.fill(); g.restore();
@@ -60,8 +71,9 @@ export class Street {
     return { t, shop: (k) => [(k % 2) * 0.5, 1 - (Math.floor(k / 2) + 1) * 96 / H, 0.5, 96 / H], ad: (k) => [(k % 2) * 0.5, 1 - (1024 + (Math.floor(k / 2) + 1) * 256) / H, 0.5, 256 / H] };
   }
   shops() {
-    const { city, v } = this, text = this.lettering(), cloth = new Quads(), solid = [], pos = [], uv = [], col = [], signs = v.signPalette.map(C), white = C('#fff6e4');
-    const card = (a, b, c, d, [u, w, uw, wh], tone) => { for (const [p, x, y] of [[a, 0, 0], [b, 1, 0], [c, 1, 1], [a, 0, 0], [c, 1, 1], [d, 0, 1]]) { pos.push(...p); uv.push(u + x * uw, w + y * wh); col.push(tone, tone, tone); } };
+    const { city, v } = this, text = this.lettering(), cloth = new Quads(), solid = [], glow = this.night ? tubesOf(v).map((c) => c.multiplyScalar(1.7)) : null, pos = [], uv = [], col = [], signs = v.signPalette.map(C), white = C('#fff6e4');
+    const paint = (tone) => (tone.isColor ? tone.toArray() : [tone, tone, tone]), neon = (k) => (glow ? glow[Math.floor(k * 997) % glow.length] : 1);
+    const card = (a, b, c, d, [u, w, uw, wh], tone) => { for (const [p, x, y] of [[a, 0, 0], [b, 1, 0], [c, 1, 1], [a, 0, 0], [c, 1, 1], [d, 0, 1]]) { pos.push(...p); uv.push(u + x * uw, w + y * wh); col.push(...paint(tone)); } };
     // Old West frontage: a plank porch on posts the length of the building, and most have a false front with the name on it.
     const wood = TIMBER.map(C), posts = [], porch = (o, at, len, r, name) => {
       const n = Math.max(3, Math.round(len / 1.6)), bays = Math.max(2, Math.round(len / 4.6));
@@ -79,7 +91,8 @@ export class Street {
       // s runs left to right for someone on the sidewalk, e outwards from the wall, h up from the ground there.
       const at = (s, e, h, level) => { const a = alongZ ? (dir > 0 ? o.z0 + s : o.z1 - s) : dir > 0 ? o.x0 + s : o.x1 - s, x = alongZ ? wall + out * e : a, z = alongZ ? a : wall + out * e; return [x, (level ?? city.height(alongZ ? wall : a, alongZ ? a : wall)) + h, z]; };
       const w = Math.min(len * 0.62, 8.4), mid = len / 2, name = Math.floor(r(1) * SHOPS.length);
-      if (this.desert) porch(o, at, len, r, text.shop(name)); else card(at(mid - w / 2, 0.07, 3.3), at(mid + w / 2, 0.07, 3.3), at(mid + w / 2, 0.07, 4.25), at(mid - w / 2, 0.07, 4.25), text.shop(name), 1);
+      if (this.desert) porch(o, at, len, r, text.shop(name)); else card(at(mid - w / 2, 0.07, 3.3), at(mid + w / 2, 0.07, 3.3), at(mid + w / 2, 0.07, 4.25), at(mid - w / 2, 0.07, 4.25), text.shop(name), neon(r(1)));
+      if (glow) this.light.add(...((p) => [p[0], p[2]])(at(mid, 5, 0)), Math.min(22, 9 + len * 0.5), neon(r(1)), 0.3);
       const bays = Math.max(1, Math.round(len / 5.2)), tone = signs[Math.floor(r(2) * signs.length)];
       for (let b = 0; b < bays; b++) {
         if (this.desert || r(10 + b) > 0.62) continue; const s0 = (b + 0.08) / bays * len, s1 = (b + 0.92) / bays * len, n = 6;
@@ -89,7 +102,7 @@ export class Street {
       if (o.y1 - o.y0 > 13 && r(3) < 0.4) {
         const s = r(4) < 0.5 ? 1.2 : len - 1.2, c = [at(s, 1, 0), at(s, 1, 6.6)][1], k = Math.floor(r(5) * SHOPS.length), back = v.signPalette[Math.floor(r(6) * v.signPalette.length)], [u, y, uw, h] = text.shop(k);
         solid.push(box(alongZ ? 1.3 : 0.28, 7, alongZ ? 0.28 : 1.3, c[0], c[1] + 2.4, c[2], back));
-        for (const side of [-1, 1]) { const e = side * 0.16, p = (q, up) => (alongZ ? [c[0] + q, c[1] + 2.4 + up, c[2] + e] : [c[0] + e, c[1] + 2.4 + up, c[2] + q]), g = side * (alongZ ? 1 : -1) * 0.5; const corners = [[p(-g, 3.3), u, y + h * 0], [p(-g, -3.3), u + uw, y], [p(g, -3.3), u + uw, y + h], [p(g, 3.3), u, y + h]]; for (const n of [0, 1, 2, 0, 2, 3]) { pos.push(...corners[n][0]); uv.push(corners[n][1], corners[n][2]); col.push(1, 1, 1); } }
+        for (const side of [-1, 1]) { const e = side * 0.16, p = (q, up) => (alongZ ? [c[0] + q, c[1] + 2.4 + up, c[2] + e] : [c[0] + e, c[1] + 2.4 + up, c[2] + q]), g = side * (alongZ ? 1 : -1) * 0.5; const corners = [[p(-g, 3.3), u, y + h * 0], [p(-g, -3.3), u + uw, y], [p(g, -3.3), u + uw, y + h], [p(g, 3.3), u, y + h]]; for (const n of [0, 1, 2, 0, 2, 3]) { pos.push(...corners[n][0]); uv.push(corners[n][1], corners[n][2]); col.push(...paint(neon(r(5)))); } }
       }
       if (boards < 40 && o.y1 - o.y0 > 14 && o.y1 - o.y0 < 32 && len > 14 && r(7) < 0.3) {       // billboard on the roof
         boards++; const y = o.y1, c = at(mid, -1.4, 0, y), W = Math.min(len * 0.8, 13), hgt = W / 2, a = (s, up, e = -1.2) => at(mid + s, e, up, y);
@@ -99,13 +112,13 @@ export class Street {
     });
     if (posts.length) this.many(box(0.2, 2.9, 0.2, 0, 1.45, 0, TIMBER[3]), posts, this.flat, false);
     if (!pos.length) return;
-    const a = cloth.mesh(this.lit); a.castShadow = true; this.group.add(a); if (solid.length) { const m = new THREE.Mesh(merge(solid), this.flat); m.castShadow = true; this.group.add(m); }
+    const a = cloth.mesh(this.lit); a.castShadow = true; this.group.add(a); if (solid.length) { const m = new THREE.Mesh(merge(solid), this.night ? this.light.light(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 9, false) : this.flat); m.castShadow = true; this.group.add(m); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: text.t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, emissive: '#ffffff', emissiveMap: text.t, emissiveIntensity: 0.18 })); m.renderOrder = 1; this.group.add(m);
+    const m = new THREE.Mesh(g, glow ? new THREE.MeshBasicMaterial({ map: text.t, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) : new THREE.MeshLambertMaterial({ map: text.t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, emissive: '#ffffff', emissiveMap: text.t, emissiveIntensity: 0.18 })); m.renderOrder = 1; this.group.add(m);
   }
 
   furniture() {
-    if (this.desert) { this.scrub(); return; }
+    if (this.desert) { this.scrub(); return; } if (this.night) { this.boulevard(); return; }
     const { city } = this, lamps = [], small = [[], [], []], trees = [], palms = [], put = (l, x, z, yaw, s) => { if (!city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) l.push([x, city.height(x, z), z, yaw, s]); };
     for (const t of city.trees) trees.push([t.x, city.height(t.x, t.z), t.z, t.x, t.s]);
     for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
@@ -116,13 +129,29 @@ export class Street {
     for (let x = B.x0 + 14; x < B.x1 - 10; x += 21) { edge(x, B.z0 + 11, 1); edge(x, B.z1 - 11, 2); } for (let z = B.z0 + 30; z < B.z1 - 20; z += 21) { edge(B.x0 + 11, z, 3); edge(B.x1 - 11, z, 4); }
     this.lampPosts(lamps);
     this.many(merge([cone(0.14, 0.24, 2.8, 0, 1.4, 0, '#7a5a3c', 6), leaf(1.7, 0, 4.1, 0, '#4f9a45', 1), leaf(1.25, 0.9, 3.5, 0.5, '#5fae4c'), leaf(1.2, -0.8, 3.7, -0.5, '#458c40'), leaf(1.1, 0.1, 5.2, -0.1, '#74c05a')]), trees);
-    const fronds = [0, 1, 2, 3, 4, 5, 6].flatMap((k) => { const a = k / 7 * Math.PI * 2; return [0, 1].map((n) => tint(new THREE.BoxGeometry(0.62 - n * 0.2, 0.06, 1.7).rotateX(0.05 + n * 0.75).translate(0, 7.55 - n * 0.55, 0.85 + n * 1.35).rotateY(a), n ? '#5aa548' : '#4c953f')); });
-    this.many(merge([cone(0.17, 0.3, 7.6, 0, 3.8, 0, '#a98a62', 7), leaf(0.4, 0, 7.4, 0, '#8a6a3c'), ...fronds]), palms);
-    this.fittings(small);
+    this.many(palm(), palms); this.fittings(small);
   }
   lampPosts(lamps) {
     this.many(merge([cone(0.09, 0.14, 6.6, 0, 3.3, 0, '#39404c', 6), cone(0.24, 0.3, 0.5, 0, 0.25, 0, '#39404c', 6), box(0.12, 0.12, 2.1, 0, 6.55, -0.95, '#39404c'), box(0.36, 0.14, 0.8, 0, 6.5, -1.9, '#565e6b')]), lamps);
-    this.many(tint(new THREE.BoxGeometry(0.28, 0.05, 0.66).translate(0, 6.41, -1.9), '#fff2cf'), lamps, new THREE.MeshBasicMaterial({ color: '#fff2cf' }), false);
+    this.many(tint(new THREE.BoxGeometry(0.28, 0.05, 0.66).translate(0, 6.41, -1.9), '#fff2cf'), lamps, new THREE.MeshBasicMaterial({ color: this.night ? C('#ffd9a0').multiplyScalar(2.6) : '#fff2cf' }), false);
+  }
+  /** Night in the city of signs: palms in two ranks down the boulevard, lit from below; lamps on every block, and the light they throw. */
+  boulevard() {
+    const { city, light } = this, lamps = [], small = [[], [], []], palms = [], low = [], tones = tubesOf(this.v), warm = C('#ffb870'), put = (l, x, z, yaw, s) => { if (city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) return false; l.push([x, city.height(x, z), z, yaw, s]); return true; }, tree = (x, z, r, s) => put(r < 0.55 ? palms : low, x, z, r * 40, r < 0.55 ? s : 1.2);
+    city.trees.forEach((t, k) => tree(t.x, t.z, hash('t', k), 0.7 + t.s * 0.2));
+    for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
+      const b = city.blockRect(i, j), e = 1.1, L = b.x1 - b.x0;
+      [[b.x0, b.z0 + e, 1, 0, 0], [b.x0, b.z1 - e, 1, 0, Math.PI], [b.x0 + e, b.z0, 0, 1, Math.PI / 2], [b.x1 - e, b.z0, 0, 1, -Math.PI / 2]].forEach(([x, z, dx, dz, yaw], k) => {
+        const grand = (k === 2 && i === city.strip) || (k === 3 && i === city.strip - 1), N = grand ? 12 : 8;
+        for (let n = 0; n < N; n++) {
+          const s = L * (n + 0.7) / (N + 0.4), px = x + dx * s, pz = z + dz * s, r = hash(`${i},${j},${k}`, n);
+          if (n % 3 === 1) { if (put(lamps, px, pz, yaw, 1)) light.add(px - Math.sin(yaw) * 3.6, pz - Math.cos(yaw) * 3.6, 19, warm, 1.9); }
+          else if (grand) { if (!city.resorts.some((o) => Math.abs(o.sign.x - px) < 12 && Math.abs(o.sign.z - pz) < 26) && put(palms, px, pz, r * 40, 1.05 + r * 0.35)) light.add(px, pz, 5.5, tones[(n + j) % tones.length], 0.8); }
+          else if (r < 0.24) put(palms, px, pz, r * 40, 0.8 + r); else if (r < 0.6) put(small[Math.floor(r * 997) % 3], px, pz, yaw, 1);
+        }
+      });
+    }
+    this.lampPosts(lamps); this.fittings(small); this.many(palm(), palms); this.many(PLANTS.agave(), low, this.flat, false);
   }
   /** Hydrants, bins, benches. */
   fittings(small) {
