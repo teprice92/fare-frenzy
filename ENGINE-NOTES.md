@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.1.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.1.1 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,28 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.1.1 tuning (Taylor's first playtest, Dec 24 2026)
+
+He asked for three fixes, and for the drift feel to stay as it is. Nothing in the drift or grip numbers changed, and a flat-ground drift test is pinned to the v0.1.0 result. On hills a drift is no longer cut short by the cab hopping.
+
+| Problem | Cause | Change |
+|---|---|---|
+| Bounce at speed | `settle()` in `car.js` released the cab whenever the road fell faster than one step of gravity, so every crest and downhill launched it. Each landing zeroed the vertical speed, which launched it again, with a body squash each time. Flat out it took off about 48 times per street and spent 39% of the time in the air | The cab holds the road unless the ground drops, in one step, by more than `speed * dt * stickSlope + stickGap`. New `TUNING.stickSlope` 0.6 and `stickGap` 0.02 m |
+| Odd tilt in turns | The side-slope angle had the wrong sign, so on a hill the cab tilted against the road as it turned across it. Roll also reached 0.20 rad, and jumped with every small hop | Sign fixed. Lean moved from `game.js` to `lean.js`, with its numbers in `LEAN` |
+| Too few fares | 15 fares on 27 of 81 crossings, never restocked until all were gone | 30 riders and 39 pickup crossings (content), restocked when under 80% are left (`RESTOCK` in `shift.js`) |
+
+`LEAN` for normal cornering: `perAccel` 0.0026 rad per m/s2 of sideways pull (was 0.0042 plus a slip term), `max` 0.065 rad or 3.7 degrees (was 0.20 in all), `rate` 7 (was 9). It leans into the turn, like the drift does. For a body that rolls outward, make `perAccel` negative. `LEAN.drift` keeps the v0.1.0 slide pose. `LEAN.air` is 0.05.
+
+| Measured | v0.1.0 | v0.1.1 |
+|---|---|---|
+| Takeoffs, all 36 street runs, gas / boost | 1741 / 936 | 0 / 0 |
+| Air off the two road ramps, gas | 1.48 s, 1.28 s | 1.52 s, 1.32 s |
+| Hop air, standing | 0.73 s | 0.73 s |
+| Fares waiting | 15 | 30 |
+| Road from a drop-off to the nearest fare, mean / 90th percentile / worst | 275 / 600 / 1000 m | 204 / 200 / 600 m |
+
+Side effect: hill crests no longer give air at any speed, so BIG AIR and its boost refill now come only from ramps, roofs and hops. To let steep crests launch the cab again, lower `stickSlope`: at 0.15 only hills steeper than about 15% would.
 
 ## URL options
 
@@ -27,10 +49,11 @@ Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. I
 | `bot.js` | Plays with the same inputs as a person. Title screen and headless checks |
 | `content.js`, `defaults.js` | Content gateway and the built-in fallback |
 | `game.js` | Screens, frame loop, events to pictures and sound |
+| `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
 | `cityView.js`, `actors.js`, `cabs.js`, `arrow.js`, `fx.js`, `camera.js`, `geo.js` | Drawing |
 | `input.js`, `hud.js`, `audio.js`, `style.css` | Controls, overlay, synthesised sound |
 
-The simulation files (first five rows) never import Three.js, so they run in Node.
+The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
 
 ## Handling
 
@@ -45,6 +68,8 @@ To tune live, use FREE DRIVE and the console, for example `FARE.sim.car.T.driftG
 | Cornering without drifting | `latAccel`, `turnRate` |
 | Boost strength, length, refill | `boostAccel`, `boostTop`, `boostDrain`, `boostRegen`. Stunt refills are `REFILL` in `shift.js` |
 | Air time | `gravity`, `hop` |
+| How firmly it holds crests and downhills | `stickSlope`, `stickGap` |
+| Body lean (looks only) | `LEAN` in `lean.js` |
 
 Measured on flat ground: 0 to 100 km/h in 1.2 s, top 42 m/s (94 mph), 58 m/s (130 mph) boosting, 40 m/s to a stop in 19 m.
 
@@ -69,13 +94,24 @@ Optional fields the engine also reads from `city`:
 - `spawn: { x, z, heading }`: heading 0 faces +z. Otherwise a gentle street leading to a short fare.
 - `seed`: changes the filler buildings.
 
-Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a jump pays from 0.6 s of air (1.05 s for a hop), stunts with no passenger only refill boost, and the roster is redrawn if all 15 fares are used.
+Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a jump pays from 0.6 s of air (1.05 s for a hop), stunts with no passenger only refill boost, and the fares are redrawn after a ride once under 80% are left (rings are hidden during a ride, so nothing visibly jumps).
 
 ## Swapping models
 
 - **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. Set `wheels: false` if it has its own. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` in `arrow.js` (`kite`, `chevron`). `asset` is a GLB path and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.1.1
+
+Node and headless Chromium with software GL, 2026-12-24.
+
+- `node --test`: 17 of 17. The 9 new ones are in `tests/engine.test.mjs`: planted on every street, ramp and hop air, drift unchanged, side-slope and roll, fare spacing and restocking, a whole shift.
+- A whole shift through the browser's frame loop: two deliveries, results screen, restart. No page errors apart from the blocked web font.
+- 12 bot shifts in Node all ran to the end.
+- Pictures: `docs/fare-frenzy-v011-*.png` (title badge, speed, turn, drift).
+
+Not checked: a person driving it, or the frame rate on a real GPU with 30 fare markers instead of 15.
 
 ## Checked for v0.1.0
 

@@ -10,6 +10,7 @@ import { CityView } from './cityView.js';
 import { Fx } from './fx.js';
 import { cash, Hud } from './hud.js';
 import { Input } from './input.js';
+import { newLean, stepLean } from './lean.js';
 import { DT, IDLE, Sim } from './sim.js';
 import { clamp, damp, wrap } from './util.js';
 import { VERSION } from './version.js';
@@ -29,7 +30,7 @@ export class Game {
     this.cityView = new CityView(this.city); this.cityView.signs(content.destinations); s.add(this.cityView.group);
     this.fx = new Fx(s, this.chase.cam); this.arrow = new Arrow({ ...content.city.arrow, ...opts.arrow }); s.add(this.arrow.group);
     this.hud = new Hud($('#hud'), content); this.audio = new Audio(); this.input = new Input((k, e) => this.tap(k, e), $('#touch'));
-    this.actors = new Actors(s, this.sim); this.bot = new Bot(this.sim); this.pose = {}; this.lean = { pitch: 0, roll: 0, squash: 0 };
+    this.actors = new Actors(s, this.sim); this.bot = new Bot(this.sim); this.pose = {}; this.lean = newLean();
     let saved = null; try { saved = localStorage.getItem('ff-cab'); } catch { /* private mode */ }
     this.cabId = opts.cab || saved || CABS[0].id; this.cabReady = this.setCab(CABS.find((c) => c.id === this.cabId) || CABS[0]);
     addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
@@ -136,12 +137,9 @@ export class Game {
   draw(dt, inp) {
     const { sim, city, fx, cab } = this, { car, shift } = sim, a = clamp(this.acc / DT, 0, 1), q = this.prev || car, p = this.pose, near = Math.hypot(q.x - car.x, q.z - car.z) < 4;
     p.x = near ? q.x + (car.x - q.x) * a : car.x; p.y = near ? q.y + (car.y - q.y) * a : car.y; p.z = near ? q.z + (car.z - q.z) * a : car.z; p.yaw = near ? q.yaw + wrap(car.yaw - q.yaw) * a : car.yaw;
-    const s = Math.sin(p.yaw), c = Math.cos(p.yaw), L = this.lean, T = car.T;
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw), L = this.lean;
     if (cab) {
-      let slope, bank = 0;
-      if (car.grounded) { const h = (f, r) => city.support(p.x + s * f - c * r, p.z + c * f + s * r, car.y); slope = Math.atan2(h(1.4, 0) - h(-1.4, 0), 2.8); bank = Math.atan2(h(0, 0.9) - h(0, -0.9), 1.8); } else slope = clamp(car.vy * 0.018, -0.3, 0.3);
-      L.slope = damp(L.slope ?? 0, clamp(slope, -0.5, 0.5), 16, dt); L.bank = damp(L.bank ?? 0, clamp(bank, -0.4, 0.4), 14, dt);
-      L.pitch = damp(L.pitch, clamp(-car.accelNow * 0.0035, -0.09, 0.09) - (car.boosting ? 0.06 : 0), 8, dt); L.roll = damp(L.roll, clamp(-car.yawRate * car.speed * 0.0042, -0.13, 0.13) + clamp(car.slip * 0.08, -0.07, 0.07), 9, dt); L.squash = damp(L.squash, 0, 9, dt);
+      stepLean(L, car, city, p, dt);
       cab.group.position.set(p.x, p.y, p.z); cab.group.rotation.set(-L.slope, p.yaw, L.bank, 'YXZ');
       cab.body.rotation.set(L.pitch, 0, L.roll); cab.body.position.y = -L.squash; cab.body.scale.y = 1 - L.squash * 0.35;
       this.spin = (this.spin || 0) + (car.forward * dt) / 0.37; cab.wheels.forEach((w, i) => { w.rotation.y = i < 2 ? -car.steer * 0.5 + (car.drifting ? car.slip * 0.4 : 0) : 0; w.spin.rotation.x = this.spin; w.position.y = w.radius - (car.grounded ? 0 : 0.12); });

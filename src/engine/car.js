@@ -9,7 +9,7 @@ export const TUNING = {
   turnRate: 2.2, latAccel: 24, grip: 9,
   driftMinSpeed: 12, driftGrip: 1.35, driftRelease: 4, driftTurn: 1.65, handbrakeTurn: 1.95, driftKick: 0.16, driftBrake: 5, driftStop: 30, driftAccel: 0.8, slideScrub: 0.25, handbrakeDrag: 13,
   boostAccel: 26, boostTop: 58, boostDrain: 0.36, boostRegen: 0.035, boostMin: 0.06, airBoost: 0.4,
-  gravity: 26, hop: 9.6, hopPerSpeed: 0.05, hopCooldown: 1.4, airYaw: 1.1, slopePull: 0.3,
+  gravity: 26, hop: 9.6, hopPerSpeed: 0.05, hopCooldown: 1.4, airYaw: 1.1, slopePull: 0.3, stickSlope: 0.6, stickGap: 0.02,
   radius: 1.05, axle: 1.3, height: 1.6, restitution: 0.2, wallFriction: 0.12,
 };
 
@@ -110,11 +110,14 @@ export class Car {
     if (this.boosting && this.speed < this.T.boostTop) { const a = this.T.boostAccel * this.T.airBoost * dt; this.vx += Math.sin(this.yaw) * a; this.vz += Math.cos(this.yaw) * a; }
   }
 
-  /** Height: follow the ground, leave it when it falls away faster than the cab does. */
+  /**
+   * Height. The tyres hold any road, over crests and down hills, at any speed. The cab leaves the ground only at an edge:
+   * a drop in one step deeper than a `stickSlope` hill could make, such as a ramp lip or a roof edge. Hops go through takeoff().
+   */
   settle(dt) {
     const T = this.T, g = this.city.support(this.x, this.z, this.y), fall = this.vy - T.gravity * dt, next = this.y + fall * dt;
     if (this.grounded) {
-      if (next > g + 0.015) { this.vy = fall; this.y = next; this.takeoff(false); }
+      if (next > g + 0.015 && this.y - g > this.speed * dt * T.stickSlope + T.stickGap) { this.vy = fall; this.y = next; this.takeoff(false); }
       else { this.vy = clamp((g - this.y) / dt, -30, 22); this.y = g; }
       const v = this.speed; this.slope = v > 1 ? clamp((this.vy / v) * Math.sign(this.forward || 1), -0.6, 0.6) : 0;
       if (this.grounded) return;

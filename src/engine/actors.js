@@ -70,7 +70,7 @@ export class Actors {
     const live = new Set(shift.waiting);
     for (const w of live) if (!this.markers.has(w)) this.markers.set(w, this.marker(w));
     for (const [w, m] of this.markers) {
-      if (!live.has(w)) { this.group.remove(m.g); if (shift.boarding?.fare === w) { m.boarding = true; const t = Math.min(1, shift.boarding.t / shift.boarding.length), [x, , z] = this.corner(w.x, w.z), k = 1 - t; m.who.position.set(car.x + (x - car.x) * k, w.y, car.z + (z - car.z) * k); m.who.rotation.y = Math.atan2(car.x - x, car.z - z); m.who.arm.rotation.z = 0; } else { this.group.remove(m.who); this.markers.delete(w); } continue; }
+      if (!live.has(w)) { this.group.remove(m.g); m.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); if (shift.boarding?.fare === w) { m.boarding = true; const t = Math.min(1, shift.boarding.t / shift.boarding.length), [x, , z] = this.corner(w.x, w.z), k = 1 - t; m.who.position.set(car.x + (x - car.x) * k, w.y, car.z + (z - car.z) * k); m.who.rotation.y = Math.atan2(car.x - x, car.z - z); m.who.arm.rotation.z = 0; } else { this.group.remove(m.who); this.markers.delete(w); } continue; }
       m.g.visible = m.who.visible = !shift.fare; m.g.gem.rotation.y = time * 2; m.g.gem.position.y = 8 + Math.sin(time * 3) * 0.6; m.who.arm.rotation.z = Math.sin(time * 9) * 0.5; m.who.position.y = this.corner(w.x, w.z)[1] + Math.abs(Math.sin(time * 6)) * 0.25;
     }
     const g = shift.fare?.goal; this.zone.visible = !!g;

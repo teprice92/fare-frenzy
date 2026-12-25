@@ -14,7 +14,22 @@ export const passengers = [
   ['Jax','orange','{place}. I’ve got the drumsticks.','Double time!','That’s my snare!','Perfect tempo.','Band found a new drummer.'],
   ['Noor','yellow','Chess finals at {place}.','Bold move!','That cost us a rook.','Checkmate.','Flag fell.'],
   ['Tess','light-green','Take this cake to {place}!','Three tiers airborne!','Mind the frosting!','Still standing!','They served fruit.'],
-  ['Rio','green','Surf contest at {place}!','Big air!','Wipeout!','Caught the last heat!','Tide’s out.']
+  ['Rio','green','Surf contest at {place}!','Big air!','Wipeout!','Caught the last heat!','Tide’s out.'],
+  ['Gus','red','{place}. My soup’s getting cold!','Not a drop spilled!','There goes the broth.','Still steaming!','Stone cold.'],
+  ['Ivy','orange','Get me to {place} before the paint dries!','Bold stroke!','You smudged it!','A masterpiece.','Dry as a bone.'],
+  ['Moe','yellow','{place}. I’m the birthday clown.','Honk honk!','My nose!','Big laughs all round.','Party’s over.'],
+  ['Suki','light-green','Final round at {place}. Drive!','Combo!','That cost me a life!','High score!','Game over.'],
+  ['Hank','green','{place}, and don’t spare the horses!','Yeehaw!','Whoa there!','Smooth ride, partner.','I’ll saddle up myself.'],
+  ['Lulu','red','{place}! The parrot’s loose!','He’s flying too!','Feathers everywhere!','There he is!','He’s halfway to sea.'],
+  ['Theo','orange','I’m the speaker at {place}!','Strong opening!','I lost my notes!','Applause, please.','They started without me.'],
+  ['Wren','yellow','Rare bird spotted at {place}!','We’re soaring!','You scared it off!','There it is!','Flown away.'],
+  ['Cruz','light-green','Title fight at {place}!','What a hook!','Low blow!','Winner!','Lost on the count.'],
+  ['Opal','green','{place}. The stars align at eight.','I foresaw that!','I did not foresee that.','Just as predicted.','The stars moved on.'],
+  ['Bo','red','{place}! I left the oven on!','Now we’re cooking!','That’s going to leave a dent!','Only slightly smoky.','I can see the smoke.'],
+  ['Nell','orange','Book club at {place}. No spoilers!','Plot twist!','You lost my page!','A happy ending.','They spoiled it.'],
+  ['Zane','yellow','Magic show at {place}!','Ta-da!','My rabbit!','And for my next trick!','I’ll vanish, then.'],
+  ['Peg','light-green','Get this ice to {place}!','Cool moves!','You cracked it!','Still frozen!','It’s a puddle.'],
+  ['Finn','green','Last ferry from {place}. Hurry!','Full steam ahead!','Man overboard!','All aboard!','There she sails.']
 ].map(([name, tier, pickup, stunt, collision, delivery, timeout]) => ({
   id: name.toLowerCase(), name, tier, lines: { pickup, stunt, collision, delivery, timeout }
 }))

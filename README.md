@@ -2,7 +2,7 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.1.0**, the first driveable greybox. Handling comes first, graphics later.
+**Version 0.1.1**, the first driveable greybox, tuned after its first playtest. Handling comes first, graphics later.
 
 ![Drifting through Kite Bay](docs/fare-frenzy-v01-drift.png)
 

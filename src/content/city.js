@@ -25,7 +25,9 @@ export const destinations = [
   ['08','Hullabaloo Docks'], ['28','Ribbonfish Wharf'], ['48','Sundial Beach'], ['68','Foamcrest Pool']
 ].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 }))
 
-export const pickups = '10 50 70 01 41 81 12 52 72 23 63 14 34 74 05 25 45 85 36 56 76 07 47 67 18 58 78'
+// Every odd c+r crossing except 54, where a ramp starts. So each destination has a pickup one block away.
+export const pickups = ('10 30 50 70 01 21 41 61 81 12 32 52 72 03 23 43 63 83 14 34 74 ' +
+  '05 25 45 65 85 16 36 56 76 07 27 47 67 87 18 38 58 78')
   .split(' ').map(address => ({ id: 'stop-' + address, ...point(address) }))
 
 export const city = {

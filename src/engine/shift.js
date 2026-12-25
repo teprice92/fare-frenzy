@@ -1,5 +1,6 @@
 // One shift behind the wheel: clocks, waiting fares, tips and pay. Money is integer cents. Fare maths come from the content. No Three.js.
 const STOPPED = 2.4, BOARDING = 0.75, DRIFT_EVERY = 0.8;
+const RESTOCK = 0.8;                                      // a new set of fares once fewer than this share are left
 const REFILL = { 'near-miss': 0.1, drift: 0.09, jump: 0.14, delivery: 0.25 };
 
 export class Shift {
@@ -10,12 +11,14 @@ export class Shift {
     this.fare = null; this.boarding = null; this.over = false; this.chain = { combo: 0, tipsCents: 0 }; this.slide = 0;
     this.refill();
   }
+  /** A fresh set of waiting fares. */
   refill() {
     const { c } = this, by = (list, id) => list.find((o) => o.id === id);
     this.waiting = c.generateFares(this.random).map((quote) => {
       const at = by(c.pickups, quote.pickupId), stop = quote.stops[0];
       return { quote, x: at.x, z: at.z, y: at.y, tier: by(c.tiers, quote.tier), rider: by(c.passengers, stop.passengerId), goal: by(c.destinations, stop.destinationId) };
     });
+    this.full = this.waiting.length;
   }
   say(who, key) { const line = who.lines?.[key]; if (line) this.events.push({ type: 'say', name: who.name, text: line.replace('{place}', this.fare?.goal.name ?? this.boarding?.fare.goal.name ?? '') }); }
 
@@ -60,7 +63,6 @@ export class Shift {
       const w = this.waiting.find((o) => inside(o, o.tier.radius));
       if (w) { this.waiting.splice(this.waiting.indexOf(w), 1); this.boarding = { fare: w, t: 0, length: BOARDING }; this.events.push({ type: 'boarding', fare: w }); }
     }
-    if (!this.waiting.length && !this.fare && !this.boarding) this.refill();
   }
   deliver(car) {
     const { fare } = this, { seconds } = fare.quote, tips = this.chain.tipsCents;
@@ -68,5 +70,6 @@ export class Shift {
     this.total += r.payoutCents; this.delivered++; this.clock += r.addSeconds; car.boost = Math.min(1, car.boost + REFILL.delivery);
     this.events.push({ type: 'delivered', fare, ...r, tipsCents: tips, baseCents: fare.quote.baseCents }); this.say(fare.rider, 'delivery'); this.clear();
   }
-  clear() { this.fare = null; this.chain = { combo: 0, tipsCents: 0 }; }
+  /** The cab is empty again. Rings were hidden during the ride, so this is the moment to restock without anyone seeing it. */
+  clear() { this.fare = null; this.chain = { combo: 0, tipsCents: 0 }; if (this.waiting.length < this.full * RESTOCK) this.refill(); }
 }
