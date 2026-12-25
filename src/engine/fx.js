@@ -27,10 +27,13 @@ export class Fx {
   /** A new map: nothing left over from the old streets. */
   clear() { this.skid.count = this.k = 0; this.last = [null, null]; for (const o of this.live) o.t = 1; }
   update(dt, rush, height) {
-    this.live.forEach((o, i) => {
-      if (o.t < 1) { o.t += dt / o.life; o.vy -= o.fall * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; }
-      const on = o.t < 1; this.p.set([o.x, on ? o.y : -999, o.z], i * 3); this.c.set([o.r, o.g, o.b, on ? o.a * (1 - o.t) : 0], i * 4); this.s[i] = o.size * (1 + o.grow * o.t);
-    });
+    // Written number by number: small arrays here used to be most of the garbage of a frame.
+    const { live, p, c, s } = this;
+    for (let i = 0; i < MAX; i++) {
+      const o = live[i], a = i * 3, b = i * 4; if (o.t >= 1) { if (p[a + 1] !== -999) { p[a + 1] = -999; c[b + 3] = 0; } continue; }
+      o.t += dt / o.life; o.vy -= o.fall * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; const on = o.t < 1;
+      p[a] = o.x; p[a + 1] = on ? o.y : -999; p[a + 2] = o.z; c[b] = o.r; c[b + 1] = o.g; c[b + 2] = o.b; c[b + 3] = on ? o.a * (1 - o.t) : 0; s[i] = o.size * (1 + o.grow * o.t);
+    }
     for (const k of ['position', 'tint', 'size']) this.geo.attributes[k].needsUpdate = true;
     this.points.material.uniforms.h.value = height;
     this.lines.material.opacity = rush * 0.4; this.lines.visible = rush > 0.02; if (this.lines.visible) { const p = this.lines.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { let z = p.getZ(i) + 60 * dt * (0.5 + rush); if (z > -2) z = -20; p.setZ(i, z); p.setZ(i + 1, z - 2.2); } p.needsUpdate = true; }

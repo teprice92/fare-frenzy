@@ -1,3 +1,4 @@
+import { districts, performance } from './polish.js'
 import { arrowThemes } from './city.js'
 import { passengers } from './passengers.js'
 import { groups } from './fares.js'
@@ -35,6 +36,7 @@ const pickups = ('05 07 14 16 18 25 27 32 34 36 38 41 43 45 47 49 52 54 ' +
   .split(' ').map(address => ({ id: 'stop-' + address, ...point(address) }))
 
 export const florence = {
+  audio: districts.florence.audio,
   name: 'Florence', grid, destinations, pickups, arrow: arrowThemes.florence,
   visual: {
     sky: '#439cc8', fog: '#f5d6b5', sun: '#ffebbc',
@@ -73,6 +75,7 @@ const localLines = {
   finn: { pickup: 'Last coach out of {place}. Hurry!', stunt: 'Kick up that dust!',
     collision: 'Lost a wheel?', delivery: 'Just in time!', timeout: 'Stranded in Florence!' }
 }
-export const florencePassengers = passengers.map(p => ({
-  ...p, lines: { ...p.lines, ...localLines[p.id] }
-}))
+export const florencePassengers = passengers.map(p => {
+  const lines = { ...p.lines, ...localLines[p.id] }
+  return { ...p, lines, ...performance('florence', p.tier, lines) }
+})

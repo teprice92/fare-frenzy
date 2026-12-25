@@ -1,4 +1,4 @@
-# Fare Frenzy v0.7 content
+# Fare Frenzy v0.8 content
 
 ## Map selection
 
@@ -17,9 +17,45 @@ const batch = generateFares(Math.random, { groups: true })
 
 Entry functions work when destructured. IDs of stops and riders are local to the selected bundle. Rebuild lookup tables when changing maps. The module-level `validateContent()` checks all entries and their group routes. An entry’s `validateContent()` checks that entry alone. For authoring, pass a city, riders and traffic to the module-level validator.
 
+## v0.8 audio, passengers and traffic
+
+Use the selected bundle’s `city.audio`, `passengers` and `traffic`. The source in `src/content/polish.js` builds exact prompts and scripts. These are production briefs only. Consumers can skip missing audio, use the existing rider text and default wave, and draw generic cars when styling is absent. The existing numeric traffic fields remain required for validation.
+
+| Map ID | Music | Ambience | Cars per road km | Body styles |
+| --- | --- | --- | ---: | --- |
+| florence | Desert western, 108 BPM | Scrub breeze, cicadas, gravel | 2 | pickup, wagon |
+| kiteBay | Coastal funk, 112 BPM | Surf, gulls, rigging | 3 | hatchback, wagon |
+| lasVegas | Neon lounge, 118 BPM | Boulevard, glasses, fountain | 3.5 | sedan, coupe |
+| tokyo | City pop, 120 BPM | Rain, train, wet tires | 4 | compact, van |
+
+Read density from `traffic.carsPerRoadKm`, four hex colors from `traffic.palette` and vehicle options from `traffic.bodyStyles`. Map overrides inherit Kite Bay’s spawn limits, spacing and speeds.
+
+### Audio briefs
+
+- `city.audio.titleTheme` and `city.audio.music` each supply `{prompt, loop}` for a 64-bar instrumental loop. The shared title runs at 124 BPM.
+- Sound descriptors supply `{prompt, seconds, loop}`. Each map has a 20-second `ambience` loop. Shared `drivingSounds.engine` and `drivingSounds.drift` loop for 6 and 3 seconds respectively.
+- `stingers` contains one-shots for `pickup` (0.5 s), `delivery` (0.9 s), `tip` (0.3 s) and `timeout` (0.7 s).
+- The shared `titleTheme`, `drivingSounds` and `stingers` are also named exports from `src/content/index.js`.
+
+### Rider performance
+
+Each map has 30 riders. Resolve each stop’s passenger locally. Use `direction` for vocal delivery and `wave` for the pickup animation. The tier selects the same archetype across maps.
+
+| Tier | persona | wave |
+| --- | --- | --- |
+| red | hurried | beckon |
+| orange | performer | overhead |
+| yellow | observer | small |
+| light-green | daredevil | double |
+| green | regular | slow |
+
+`voice.pickup` is a short map and tier greeting. Keep `lines.pickup` for the displayed request with `{place}` substituted. `voice.delivery`, `voice.scared` and `voice.thrilled` reuse the rider’s local delivery, collision and stunt lines respectively. `voice.tipThanks` comes from the archetype. All five scripts are ready to read aloud. Keep timeout text in `lines.timeout`.
+
+When editing greetings, keep the order red, orange, yellow, light-green, green. Apply `performance(mapId, tier, lines)` after localizing the rider’s lines so reactions match the selected map.
+
 ## Legacy exports
 
-Use native ES modules. From src/main.js the complete public surface is
+Use native ES modules. From src/main.js the legacy imports work as follows
 
 ```js
 import {
@@ -81,7 +117,7 @@ Florence reuses the roster with local line overrides. Florence Press, Mission Do
 
 ## Authoring Kite Bay
 
-Edit src/content/city.js. city contains name, arrow, optional visual, grid, pickups, destinations, ramps and shortcuts. grid, pickups and destinations are also named exports. Each x/z intersection connects to its immediate neighbors in both directions. Each axis starts at grid.origin and advances by grid.spacing per index. The two height array lengths define the counts (9 by 9). Add columnHeights[c] and rowHeights[r] for y. Interpolate between nodes, keeping stop pads level inside intersections. Streets are grid.width across with grid.lanes total lanes. Leave room beyond the outside centerlines for full stop zones.
+Edit src/content/city.js. city contains name, arrow, optional visual and audio, grid, pickups, destinations, ramps and shortcuts. grid, pickups and destinations are also named exports. Each x/z intersection connects to its immediate neighbors in both directions. Each axis starts at grid.origin and advances by grid.spacing per index. The two height array lengths define the counts (9 by 9). Add columnHeights[c] and rowHeights[r] for y. Interpolate between nodes, keeping stop pads level inside intersections. Streets are grid.width across with grid.lanes total lanes. Leave room beyond the outside centerlines for full stop zones.
 
 Use two-digit column/row addresses from northwest, east +x, south +z, up +y. Add a unique [address, name] destination or a space-separated pickup address. IDs use poi- or stop- plus address. Both records include x,y,z. Destinations add name and radius. Reserve intersections for one use. Keeping pickups on odd c+r and destinations on even c+r preserves the current distance mix. roadDistance(a,b) returns horizontal Manhattan meters, exact for these grid nodes. Replace this helper if streets become disconnected or one-way.
 

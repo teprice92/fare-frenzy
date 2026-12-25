@@ -1,3 +1,4 @@
+import { performance } from './polish.js'
 // Name, tier, pickup, stunt, collision, delivery, timeout, optional look.
 export const passengers = [
   ['Pip','red','{place}! My dough is rising!','Look at that lift!','There goes the starter.','Right on the crust!','It’s a brick by now.',
@@ -61,5 +62,6 @@ export const passengers = [
   ['Finn','green','Last ferry from {place}. Hurry!','Full steam ahead!','Man overboard!','All aboard!','There she sails.',
     { coat: '#5277c6', skin: '#995e40', hair: '#171924' }]
 ].map(([name, tier, pickup, stunt, collision, delivery, timeout, look]) => ({
+  ...performance('kiteBay', tier, { stunt, collision, delivery }),
   id: name.toLowerCase(), name, look, tier, lines: { pickup, stunt, collision, delivery, timeout }
 }))

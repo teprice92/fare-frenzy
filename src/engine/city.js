@@ -40,7 +40,10 @@ export class City {
   }
   /** Bare ground. Flat over each crossing, an even slope between them. */
   height(x, z) {
-    const [i, s] = this.locate(this.X, x), [j, t] = this.locate(this.Z, z), H = this.H;
+    // Same sums as locate(), without its little arrays: this runs thousands of times a second.
+    const { X, Z, H } = this; let i = 0, j = 0, s = 1, t = 1;
+    for (; i < X.length - 1; i++) { const a = X[i].at + X[i].width / 2, b = X[i + 1].at - X[i + 1].width / 2; if (x <= a) { s = 0; break; } if (x < b) { s = (x - a) / (b - a); break; } } if (i > X.length - 2) i = X.length - 2;
+    for (; j < Z.length - 1; j++) { const a = Z[j].at + Z[j].width / 2, b = Z[j + 1].at - Z[j + 1].width / 2; if (z <= a) { t = 0; break; } if (z < b) { t = (z - a) / (b - a); break; } } if (j > Z.length - 2) j = Z.length - 2;
     return lerp(lerp(H[j][i], H[j][i + 1], s), lerp(H[j + 1][i], H[j + 1][i + 1], s), t);
   }
   rampHeight(r, x, z) {

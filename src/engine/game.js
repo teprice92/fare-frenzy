@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { Actors } from './actors.js';
 import { Arrow } from './arrow.js';
-import { Audio } from './audio.js';
+import { Audio, VOLUMES } from './audio.js';
+import { known } from './audioBank.js';
 import { Bot } from './bot.js';
+import { Cabin } from './cabin.js';
 import { CABS, makeCab } from './cabs.js';
 import { Career, newTally, tallyUp } from './career.js';
 import { Chase } from './camera.js';
@@ -19,6 +21,7 @@ import { mapCard } from './mapCard.js';
 import { cash, dollars } from './money.js';
 import { tubesOf } from './neon.js';
 import { Post, TONE } from './post.js';
+import { HARD } from './shift.js';
 import { DT, IDLE, Sim } from './sim.js';
 import { clamp, damp, wrap } from './util.js';
 import { VERSION } from './version.js';
@@ -37,7 +40,7 @@ export class Game {
     s.add(this.air = new THREE.HemisphereLight('#ffffff', '#ffffff', 1.7)); const sun = this.sun = new THREE.DirectionalLight('#ffffff', 2.9);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 420 }); sun.shadow.normalBias = 0.3; s.add(sun, sun.target);
     this.chase = new Chase(); s.add(this.chase.cam); this.fx = new Fx(s, this.chase.cam);
-    this.audio = new Audio(); this.input = new Input((k, e) => this.tap(k, e), $('#touch')); this.pose = {}; this.lean = newLean();
+    this.audio = new Audio({ recorded: opts.sounds !== 'synth' }); this.input = new Input((k, e) => this.tap(k, e), $('#touch')); this.pose = {}; this.lean = newLean(); this.cabin = new Cabin();
     // The map asked for, then the last one played, then the rest in menu order, then the built-in one: the first that builds.
     let last = null; try { last = localStorage.getItem('ff-map'); } catch { /* private mode */ }
     if (opts.map && !findMap(maps, opts.map)) console.warn(`[fare-frenzy] no map called ${opts.map}`);
@@ -50,7 +53,7 @@ export class Game {
     this.cabId = opts.cab || saved || CABS[0].id; this.cabReady = this.setCab(CABS.find((c) => c.id === this.cabId) || CABS[0]);
     addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
     for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => this.audio.start());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.tap('blur'); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.tap('blur'); this.audio.sleep(document.hidden); });
   }
   seed() { return this.opts.seed ?? Math.floor(Math.random() * 1e9); }
 
@@ -61,7 +64,7 @@ export class Game {
     let next = null;
     try {
       const sim = new Sim(map, { seed: this.seed(), free: true }), view = new CityView(sim.city); next = { view };
-      view.signs(map.destinations); next.env = this.reflections(view); next.actors = new Actors(this.scene, sim, map.city.arrow?.color, view.light);
+      view.signs(map.destinations); next.env = this.reflections(view); next.actors = this.cast(sim, map, view);
       next.arrow = new Arrow({ ...map.city.arrow, ...this.opts.arrow }); Object.assign(next, { sim, hud: new Hud($('#hud'), map) });
     } catch (e) {
       console.warn(`[fare-frenzy] map ${map.id} could not be built: ${e.message}`); this.maps = this.maps.filter((m) => m !== map);
@@ -74,8 +77,9 @@ export class Game {
     s.fog.color.copy(haze); this.air.color.copy(haze).lerp(new THREE.Color('#ffffff'), 0.5); this.air.groundColor.set(look.sidewalk).multiplyScalar(0.75); this.sun.color.set(look.sun);
     const { night = false, air = 1.7, sun: sunlight = 2.9, haze: [from, to] = [220, 1350] } = THEMES[sim.city.theme]; this.air.intensity = air; this.sun.intensity = sunlight; s.fog.near = from; s.fog.far = to; this.setNight(night);
     if (night) { this.air.color.set('#8f93e0').lerp(haze, 0.35); this.air.groundColor.set('#5a4a86'); }
-    s.environment = env.texture; s.add(view.group, arrow.group); this.chase.reset(); return true;
+    s.environment = env.texture; s.add(view.group, arrow.group); this.chase.reset(); this.audio.scene(map.id, this.state !== 'drive'); return true;
   }
+  cast(sim = this.sim, map = this.content, view = this.cityView) { return new Actors(this.scene, sim, map.city.arrow?.color, view.light, this.cabin); }
   /** Headlamps, and a small light over the cab in the colour of whatever sign or lamp it is passing. Only in the scene at night, so day maps don't pay for them. */
   setNight(on) {
     if (on === !!this.night) return; if (!on) { this.scene.remove(this.night.beam, this.night.beam.target, this.night.near); this.night.beam.dispose(); this.night.near.dispose(); this.night = null; return; }
@@ -99,38 +103,48 @@ export class Game {
   // ---- cab model ----
   async setCab(def) {
     const n = (this.cabTurn = (this.cabTurn || 0) + 1), cab = await makeCab(def); if (n !== this.cabTurn) return;
-    if (this.cab) { this.scene.remove(this.cab.group); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.cabId = def.id; this.scene.add(cab.group);
+    if (this.cab) { this.scene.remove(this.cab.group); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.cabId = def.id; this.scene.add(cab.group); this.cabin.attach(cab);
     cab.flames = [-0.45, 0.45].map((x) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe0ff').multiplyScalar(2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(x, 0.42, cab.tail); m.visible = false; cab.body.add(m); return m; });
     cab.brakes = [-0.62, 0.62].map((x) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.17).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1a10').multiplyScalar(3), transparent: true, opacity: 0.8, depthWrite: false })); m.position.set(x, 0.8, cab.tail - 0.03); m.visible = false; cab.body.add(m); return m; });
     cab.eyes = [-0.66, 0.66].map((x) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.15, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0cf').multiplyScalar(3), depthWrite: false })); m.position.set(x, 0.72, -cab.tail + 0.04); m.visible = false; cab.body.add(m); return m; });
   }
   /** Colour the cab: the garage row being looked at, else `?paint=`, else the driver's own. The first paint is the model as it came. */
   spray() { const { career } = this, p = (this.state === 'garage' && career.paints[this.sel]) || this.tryPaint || career.paint; this.cab?.spray?.(p === career.paints[0] ? null : p.color); }
-  usePaint(p) { if (this.career.setPaint(p)) { this.tryPaint = null; this.audio.play('pickup'); } else this.audio.play('tick'); this.menu(); }
+  usePaint(p) { if (this.career.setPaint(p)) { this.tryPaint = null; this.audio.play('menu-select'); } else this.audio.play('menu-move'); this.menu(); }
   cyclePaint(d) { this.tryPaint = null; this.career.cyclePaint(d); this.menu(); }
-  /** Behind the title and the garage the bot drives. */
-  get idle() { return this.state === 'title' || this.state === 'garage'; }
+  /** Behind the title, the garage and the title's sound screen the bot drives. Behind the pause menu, and its sound screen, everything holds still. */
+  get idle() { return this.state === 'title' || this.state === 'garage' || (this.state === 'sound' && this.behind === 'title'); }
+  get held() { return this.state === 'pause' || (this.state === 'sound' && this.behind === 'pause'); }
   garage() { this.career.load(); this.state = 'garage'; this.menu(true); this.sel = Math.max(0, this.career.paints.indexOf(this.career.paint)); this.menu(); }
-  leaveGarage() { this.state = 'title'; this.menu(true); this.sel = this.items().length - 1; this.menu(); }
+  leaveGarage() { this.back('title', 'GARAGE'); }
+  /** Return to a menu with the row we came from selected. */
+  back(state, row) { this.state = state; this.menu(true); this.sel = Math.max(0, this.items().findIndex(([t]) => t.startsWith(row))); this.menu(); }
+  soundScreen() { this.behind = this.state; this.state = 'sound'; this.menu(true); }
+  leaveSound() { this.back(this.behind, 'SOUND'); }
+  /** Louder or quieter by a tenth, with something to judge it by. */
+  volume(k, d) { const { audio } = this; if (audio.muted) audio.mute(false); audio.setLevel(k, audio.level[k] + d / 10); audio.play(k === 'effects' ? 'pickup' : 'menu-move'); if (k === 'voices') audio.say(this.content.passengers[Math.floor(Math.random() * this.content.passengers.length)], 'thrilled'); this.menu(); }
   cycleCab(d) { const i = (CABS.findIndex((c) => c.id === this.cabId) + d + CABS.length) % CABS.length; this.cabId = CABS[i].id; try { localStorage.setItem('ff-cab-3', this.cabId); } catch { /* private mode */ } this.setCab(CABS[i]); this.menu(); }
-  /** Drop a .glb on the window to try it as the cab. */
+  /** Drop a .glb on the window to try it as the cab, or a sound named after its slot (docs/AUDIO-ASSETS.md) to hear it in place. */
   dropModels() {
     addEventListener('dragover', (e) => e.preventDefault());
-    addEventListener('drop', (e) => { e.preventDefault(); const f = [...e.dataTransfer.files].find((o) => /\.glb$/i.test(o.name)); if (!f) return; const url = URL.createObjectURL(f); this.setCab({ id: 'dropped', url, front: this.opts.cabFront || '-x', wheels: this.opts.cabWheels !== false }).finally(() => URL.revokeObjectURL(url)); });
+    addEventListener('drop', (e) => { e.preventDefault(); for (const a of e.dataTransfer.files) if (/\.(mp3|wav|ogg|m4a)$/i.test(a.name)) this.audio.dropped(a, known).then((slot) => this.hud.call(slot ? 'SOUND IN' : 'NOT A SOUND SLOT', slot || a.name), (x) => console.warn(`[fare-frenzy] ${a.name}: ${x.message}`));
+      const f = [...e.dataTransfer.files].find((o) => /\.glb$/i.test(o.name)); if (!f) return; const url = URL.createObjectURL(f); this.setCab({ id: 'dropped', url, front: this.opts.cabFront || '-x', wheels: this.opts.cabWheels !== false }).finally(() => URL.revokeObjectURL(url)); });
   }
 
   // ---- screens ----
   begin(mode) {
     this.mode = mode; this.sim = new Sim(this.content, { seed: this.seed(), free: mode === 'free', clock: this.opts.clock, city: this.city });
-    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color, this.cityView.light); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.tally = newTally(); this.report = null; this.state = 'drive'; this.lastTick = 99; this.menu();
+    this.actors.dispose(); this.actors = this.cast(); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.tally = newTally(); this.report = null; this.state = 'drive'; this.lastTick = 99; this.audio.scene(this.content.id, false); this.menu();
     this.hud.bannerShow(mode === 'free' ? 'FREE DRIVE' : 'GO!', mode === 'free' ? 'No clocks. Learn the streets.' : 'Stop in a coloured ring. The colour is the fare.', '');
   }
-  toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color, this.cityView.light); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
+  toTitle() { this.state = 'title'; this.audio.scene(this.content.id, true); this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = this.cast(); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
   items() {
-    if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.paint.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)]];
+    if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.paint.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)], ['SOUND', () => this.soundScreen()]];
     if (this.state === 'garage') return [...this.career.paints.map((p) => [paintRow(this.career, p), () => this.usePaint(p), null, null, `paint${this.career.unlocked(p) ? '' : ' locked'}${this.career.paint === p ? ' on' : ''}`]),
       [`MODEL: ${(CABS.find((c) => c.id === this.cabId)?.name || 'Custom').toUpperCase()}`, () => this.cycleCab(1), (d) => this.cycleCab(d)], ['BACK', () => this.leaveGarage()]];
-    if (this.state === 'pause') return [['RESUME', () => this.pause(false)], ['RESTART', () => this.begin(this.mode)], [this.audio.muted ? 'SOUND: OFF' : 'SOUND: ON', () => { this.audio.mute(); this.menu(); }], ['QUIT TO TITLE', () => this.toTitle()]];
+    if (this.state === 'pause') return [['RESUME', () => this.pause(false)], ['RESTART', () => this.begin(this.mode)], ['SOUND', () => this.soundScreen()], ['QUIT TO TITLE', () => this.toTitle()]];
+    if (this.state === 'sound') { const { audio, input } = this, on = () => { audio.mute(); this.menu(); }, buzz = () => { input.setBuzz(!input.buzz); input.pattern('delivery'); this.menu(); };
+      return [[`ALL SOUND<span class="now">${audio.muted ? 'OFF' : 'ON'}</span>`, on, on], ...VOLUMES.map((k) => { const v = audio.level[k], step = (d) => this.volume(k, d); return [`${k.toUpperCase()}<span class="now level" role="img" aria-label="${v * 10} of 10">${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(v * 10) ? 'on' : ''}"></i>`).join('')}</span>`, (e) => step(e?.clientX && e.clientX < e.currentTarget.getBoundingClientRect().left + e.currentTarget.offsetWidth / 2 ? -1 : e?.clientX ? 1 : v >= 1 ? -10 : 1), step]; }), [`RUMBLE<span class="now">${input.buzz ? 'ON' : 'OFF'}</span>`, buzz, buzz], ['BACK', () => this.leaveSound()]]; }
     if (this.state === 'over') return [['DRIVE AGAIN', () => this.begin('shift')], ...(this.report?.paints || []).filter((p) => p !== this.career.paint).map((p) => [`PAINT IT ${esc(p.name).toUpperCase()}`, () => { this.sel = 0; this.usePaint(p); }]), ['TITLE', () => this.toTitle()]];
     return [];
   }
@@ -141,10 +155,11 @@ export class Game {
     const badge = `<div class="version">v${VERSION}</div>`;
     if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1>${licenseStrip(this.career)}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
     else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${list}${keys}</section>${badge}`;
+    else if (state === 'sound') m.innerHTML = `<section class="panel sound"><h2>SOUND</h2>${list}${this.input.offered ? '<p class="keys">Tap the left half of a row for less, the right half for more.</p>' : '<p class="keys">Left and right change the level. M switches all sound off and on.</p>'}</section>${badge}`;
     else if (state === 'garage') m.innerHTML = `<section class="title garage"><h2>GARAGE</h2>${licenseStrip(this.career)}<p class="tag">${careerLine(this.career)}</p>${list}</section>${badge}`;
     else if (state === 'over') { const { shift } = this.sim; m.innerHTML = `<section class="panel over">${results({ shift, tally: this.tally, report: this.report, grade: this.content.license(shift.total), unfinished: this.unfinished, saved: this.career.stored })}${list}</section>${badge}`; }
     else m.innerHTML = '';
-    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else { this.sel = +b.dataset.i; items[this.sel][1](); } b.blur(); }));
+    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else { this.sel = +b.dataset.i; if (state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](e); } b.blur(); }));
     if (state === 'garage' || state === 'over') m.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     this.spray();
   }
@@ -152,16 +167,16 @@ export class Game {
   mapRow(maps, i) { return `<div class="maps${i === this.sel ? ' sel' : ''}${maps.length > 3 ? ' many' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
   /** What each ring colour pays, cheapest first. */
   classes() { const { tiers, quote } = this.content; return `<ul class="classes" aria-label="Ring colours and lowest fares">${tiers.map((t) => `<li style="--k:${t.color}">${dollars(quote(t.minMeters).baseCents)}+</li>`).join('')}</ul>`; }
-  pause(on) { if (on && this.state === 'drive') this.state = 'pause'; else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
+  pause(on) { if (on && this.state === 'drive') { this.state = 'pause'; this.input.release(); } else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
   tap(k, e) {
-    if (k === 'mute') { this.audio.mute(); if (this.state === 'pause') this.menu(); return; }
+    if (k === 'mute') { this.audio.mute(); if (this.state === 'sound') this.menu(); return; }
     if (k === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); return; }
     if (k === 'blur') { this.pause(true); return; }
     if (this.state === 'drive') { if (k === 'pause') this.pause(true); else if (k === 'reset') { this.sim.rescue(); this.chase.reset(); } return; }
-    if (k === 'pause') { if (this.state === 'garage') this.leaveGarage(); else this.pause(false); return; }
+    if (k === 'pause' || k === 'back') { if (this.state === 'garage') this.leaveGarage(); else if (this.state === 'sound') this.leaveSound(); else this.pause(false); return; }
     const items = this.items(); if (!items.length || (this.state === 'over' && this.overAt > this.time - 0.8)) return;
-    if (k === 'ok') { e?.preventDefault?.(); items[this.sel][1](); }
-    else if (k === 'up' || k === 'down') { this.sel = (this.sel + (k === 'up' ? -1 : 1) + items.length) % items.length; this.menu(); this.audio.play('tick'); }
+    if (k === 'ok') { e?.preventDefault?.(); if (this.state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](); }
+    else if (k === 'up' || k === 'down') { this.sel = (this.sel + (k === 'up' ? -1 : 1) + items.length) % items.length; this.menu(); this.audio.play('menu-move'); }
     else if (k === 'left' || k === 'right') items[this.sel][2]?.(k === 'left' ? -1 : 1);
   }
 
@@ -179,12 +194,12 @@ export class Game {
   }
   /** Advance and draw. Tests call this directly with `manual` set. */
   frame(dt) {
-    this.input.poll(dt); const running = this.state !== 'pause', drive = this.state === 'drive'; let inp = IDLE;
+    this.input.poll(dt, this.state === 'drive'); const running = !this.held, drive = this.state === 'drive'; let inp = IDLE;
     if (running) {
       this.time += dt; this.acc += dt;
       while (this.acc >= DT) {
         this.acc -= DT; inp = this.idle || (drive && this.opts.bot) ? this.bot.read() : drive ? this.input.read() : IDLE;
-        const c = this.sim.car; this.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
+        const c = this.sim.car; const q = this.prev ||= {}; q.x = c.x; q.y = c.y; q.z = c.z; q.yaw = c.yaw;
         for (const e of this.sim.step(inp)) this.event(e);
         if (inp.hop && !c.grounded) this.input.hopFor = 0;
       }
@@ -194,21 +209,29 @@ export class Game {
 
   event(e) {
     const { hud, audio, sim, fx } = this, on = this.state === 'drive', { car, shift } = sim;
-    if (e.type === 'wall') { fx.burst(e.x, car.y + 0.6, e.z, 10, { life: 0.4, size: 0.14, grow: 0, r: 1, g: 0.8, b: 0.3, a: 1, fall: 14 }, 9); if (on) { this.chase.kick(clamp(e.power / 40, 0, 0.8)); if (this.time - (this.crashAt || 0) > 0.2) audio.play('crash', clamp(e.power / 40, 0, 1)); this.crashAt = this.time; this.input.rumble(clamp(e.power / 40, 0, 1)); } }
-    else if (e.type === 'hit') { fx.burst(e.x, car.y + 0.8, e.z, 14, { life: 0.5, size: 0.16, grow: 0, r: 1, g: 0.75, b: 0.25, a: 1, fall: 14 }, 11); if (on) { this.chase.kick(clamp(e.power / 45, 0.1, 0.7)); audio.play('crash', clamp(e.power / 45, 0, 1)); this.input.rumble(0.6); } }
-    else if (e.type === 'land') { this.lean.squash = Math.min(0.25, e.impact * 0.02); if (e.air > 0.3) { fx.burst(car.x, car.y + 0.2, car.z, 8, { life: 0.5, size: 0.9, r: 0.85, g: 0.8, b: 0.72, a: 0.4 }, 5); if (on) { audio.play('land', clamp(e.impact / 20, 0, 1)); this.chase.kick(clamp(e.impact / 60, 0, 0.35)); } } }
+    if (e.type === 'wall') { fx.burst(e.x, car.y + 0.6, e.z, 10, { life: 0.4, size: 0.14, grow: 0, r: 1, g: 0.8, b: 0.3, a: 1, fall: 14 }, 9); if (on) { this.chase.kick(clamp(e.power / 40, 0, 0.8)); if (this.time - (this.crashAt || 0) > 0.2) this.knock(e.power, HARD.wall); this.crashAt = this.time; this.input.rumble(clamp(e.power / 40, 0, 1)); } }
+    else if (e.type === 'hit') { fx.burst(e.x, car.y + 0.8, e.z, 14, { life: 0.5, size: 0.16, grow: 0, r: 1, g: 0.75, b: 0.25, a: 1, fall: 14 }, 11); if (on) { this.chase.kick(clamp(e.power / 45, 0.1, 0.7)); this.knock(e.power, HARD.hit); this.input.rumble(0.6); if (e.power > 6 && Math.random() < 0.6) this.honk(e.car, 0.35); } }
+    else if (e.type === 'land') { this.lean.squash = Math.min(0.25, e.impact * 0.02); if (e.air > 0.3) { fx.burst(car.x, car.y + 0.2, car.z, 8, { life: 0.5, size: 0.9, r: 0.85, g: 0.8, b: 0.72, a: 0.4 }, 5); if (on) { audio.play('land', clamp(e.impact / 20, 0.2, 1)); this.input.rumble(clamp(e.impact / 40, 0, 0.7), 0.6); this.chase.kick(clamp(e.impact / 60, 0, 0.35)); } } }
     if (!on) return;
     if (e.type === 'hop' || e.type === 'boost') audio.play(e.type);
-    else if (e.type === 'dive') audio.play('dive');
-    else if (e.type === 'stunt') { hud.call(e.label, e.cents ? `+${cash(e.cents)}${e.aboard > 1 ? ` for ${e.aboard} riders` : ''}` : '+boost', e.kind); audio.play('stunt', e.combo); }
-    else if (e.type === 'comboLost' && e.combo > 1) hud.call('COMBO LOST', `×${e.combo}`, 'lost');
-    else if (e.type === 'say') hud.say(e.name, e.text);
-    else if (e.type === 'pickup') { audio.play('pickup'); if (e.fare.size > 1) hud.bannerShow(`GROUP OF ${e.fare.size}`, `${e.fare.size} stops on one clock. Paid at the last one.`, 'leg'); }
-    else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('pickup'); this.actors.dropOff(car.x, car.z, e.rider); }
-    else if (e.type === 'bail') { hud.bannerShow('NO FARE', e.fare.size > 1 ? `${e.fare.name} walked out. The whole fare is gone.` : `${e.fare.rider.name} walked out`, 'bad'); audio.play('bad'); for (let k = 0; k < e.aboard; k++) this.actors.dropOff(car.x, car.z, e.fare.stops[e.fare.leg + k].rider, k); }
-    else if (e.type === 'delivered') { tallyUp(this.tally, e); hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); audio.play('cash'); this.actors.dropOff(car.x, car.z, e.rider); }
-    else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; this.unfinished = e.unfinished; this.report = this.career.record({ earningsCents: shift.total, deliveries: shift.delivered }); audio.play(this.report.promoted ? 'cash' : 'over'); this.menu(true); }
+    else if (e.type === 'honk') this.honk(e.car);
+    else if (e.type === 'near') { audio.play('near-miss', 1, this.where(e.car)); if (!e.over) this.honk(e.car, 0.15); this.cabin.jolt('fear', 0.5); }
+    else if (e.type === 'boarding') { audio.ready(e.fare.stops.map((o) => o.rider)); const { rider } = e.fare; audio.say(rider, 'pickup'); if (rider.voice?.pickup) hud.say(rider.name, rider.voice.pickup); }
+    else if (e.type === 'stunt') { hud.call(e.label, e.cents ? `+${cash(e.cents)}${e.aboard > 1 ? ` for ${e.aboard} riders` : ''}` : '+boost', e.kind); if (e.cents) { audio.combo(e.combo); audio.play('tip'); } this.cabin.jolt('joy', 0.8); }
+    else if (e.type === 'comboLost' && e.combo > 1) { hud.call('COMBO LOST', `×${e.combo}`, 'lost'); audio.play('combo-lost'); }
+    else if (e.type === 'say') { const tip = e.key === 'delivery' && this.tipped && e.who.voice?.tipThanks; hud.say(e.name, tip || e.text); const moment = { stunt: 'thrilled', collision: 'scared', timeout: 'timeout', delivery: tip ? 'tip' : 'delivery' }[e.key]; if (moment) audio.say(e.who, moment); }
+    else if (e.type === 'pickup') { audio.play('pickup'); this.input.pattern('pickup'); this.tipped = false; if (e.fare.size > 1) hud.bannerShow(`GROUP OF ${e.fare.size}`, `${e.fare.size} stops on one clock. Paid at the last one.`, 'leg'); }
+    else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('dropoff'); this.input.pattern('pickup'); this.actors.dropOff(e.rider, true, 0); }
+    else if (e.type === 'bail') { hud.bannerShow('NO FARE', e.fare.size > 1 ? `${e.fare.name} walked out. The whole fare is gone.` : `${e.fare.rider.name} walked out`, 'bad'); audio.play('timeout'); this.input.rumble(0.5, 1.4); for (let k = 0; k < e.aboard; k++) this.actors.dropOff(e.fare.stops[e.fare.leg + k].rider, false, k); }
+    else if (e.type === 'delivered') { tallyUp(this.tally, e); hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); this.tipped = e.tipsCents > 0; audio.play('delivery'); this.input.pattern('delivery'); this.actors.dropOff(e.rider, e.rating !== 'Slow', 0); }
+    else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; this.unfinished = e.unfinished; this.report = this.career.record({ earningsCents: shift.total, deliveries: shift.delivered }); audio.play(this.report.promoted ? 'rank-up' : 'shift-over'); this.menu(true); }
   }
+  /** A scrape or a crash, by how hard, which is also what decides the combo. */
+  knock(power, hard) { const big = power >= hard; this.audio.play(big ? 'crash' : 'bump', clamp(power / 26, 0.25, 1)); if (big) this.cabin.jolt('fear', 1); }
+  /** Where another car is, to the ear: which side of the picture, and how far. */
+  where(c) { const e = this.chase.cam.matrixWorld.elements, dx = c.x - e[12], dz = c.z - e[14], d = Math.hypot(dx, dz) || 1; return { pan: ((dx * e[0] + dz * e[2]) / d) * 0.8, far: clamp((d - 8) / 70, 0, 0.95) }; }
+  /** @param after seconds: people take a moment to reach for the horn */
+  honk(c, after = 0) { if (this.time < (this.honkAt || 0)) return; this.honkAt = this.time + 1.1; setTimeout(() => { if (this.state === 'drive') this.audio.play(c.id % 3 ? 'horn-1' : 'horn-2', 1, { ...this.where(c), rate: 0.88 + (c.id % 7) * 0.04 }); }, after * 1000); }
 
   draw(dt, inp) {
     const { sim, city, fx, cab } = this, { car, shift } = sim, a = clamp(this.acc / DT, 0, 1), q = this.prev || car, p = this.pose, near = Math.hypot(q.x - car.x, q.z - car.z) < 4, drive = this.state === 'drive';
@@ -241,14 +264,14 @@ export class Game {
     light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(SUN);
     if (this.night) {
       const { beam, near } = this.night; beam.position.set(p.x - s * 1, p.y + 4.6, p.z - c * 1); beam.target.position.set(p.x + s * 19, p.y, p.z + c * 19);   // higher than real lamps, or the road would only catch a graze
-     
+
       this.cityView.light.read(p.x, p.z, GLOW); const k = Math.max(GLOW.r, GLOW.g, GLOW.b, 0.01); near.color.copy(GLOW).multiplyScalar(1 / k); near.intensity = damp(near.intensity, 5 + Math.min(k, 2) * 9, 6, dt); near.position.set(p.x - s * 1.5, p.y + 4.2, p.z - c * 1.5);
     }
-    this.actors.update(a, dt, this.time); this.arrow.update(cam, p, this.idle ? null : shift.target, dt, this.time);
+    this.cabin.update(dt, car, this.time); this.actors.update(a, dt, this.time, cam); this.arrow.update(cam, p, this.idle ? null : shift.target, dt, this.time);
     fx.update(dt, clamp((car.speed - 40) / 16, 0, 1), this.renderer.domElement.height); this.cityView.update(sim, cam);
     if (!this.idle) this.hud.update(sim, Math.atan2(-cam.matrixWorld.elements[8], -cam.matrixWorld.elements[10]));
     const tick = Math.ceil(shift.clock); if (this.state === 'drive' && tick < 10 && tick < this.lastTick) this.audio.play('tick'); this.lastTick = tick;
-    this.audio.update(car, inp, this.state === 'drive'); this.post.render(this.scene, cam);
+    this.audio.update(car, inp, drive, this.held, dt); if (drive && dt) this.input.purr(car.drifting && car.grounded ? clamp(Math.abs(car.slip), 0, 0.8) : 0, dt); this.post.render(this.scene, cam);
   }
 }
 const SUN = new THREE.Vector3(95, 150, 70), GLOW = new THREE.Color();

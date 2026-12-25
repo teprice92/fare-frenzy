@@ -1,3 +1,25 @@
+# v0.8 polish handoff
+
+All four maps start open in the same order. Fare math and progression are unchanged. See the v0.8 tables in docs/CONTENT.md for density, vehicle styles, wave cues and script keys. Read audio from `entry.city.audio` and car styling from `entry.traffic`. Use the rider from the selected map for each stop. Older bundles can omit the new fields.
+
+## Proposed first test batch for Lando
+
+Wait for Taylor’s approval before spending credits. No media generated or credits spent. Use the exact resolved strings from src/content/polish.js and the local rider data. For a small Kite Bay sample, import `maps` from src/content/index.js and select the following inputs.
+
+```js
+const bay = maps.find(m => m.id === 'kiteBay')
+const { music, stingers } = bay.city.audio
+const rider = bay.passengers.find(p => p.tier === 'red')
+const sample = {
+  musicPrompt: music.prompt,
+  soundPrompt: stingers.pickup.prompt,
+  direction: rider.direction,
+  scripts: rider.voice
+}
+```
+
+Use Suno for the music prompt and ElevenLabs for the pickup sound and five separate spoken clips. Keep direction out of the spoken text. Check the loop seam, meter click and speech clarity together before expanding to more riders or maps. For a separate Higgsfield test, propose one unbranded rider wave reference sheet showing the five poses in tier order, with a consistent camera and silhouette.
+
 # v0.7 Tokyo handoff
 
 Title order is `florence`, `kiteBay`, `lasVegas`, `tokyo`. All four start open. Unlocks remain additive. Legacy exports still target Kite Bay. Use the selected bundle’s bound validators and fare generator. Tokyo shares fare math, party composition, tiers, tips, combo, license ladder and saved progression.

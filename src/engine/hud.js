@@ -40,10 +40,12 @@ export class Hud {
     this.show('reach', !!fare); if (fare) { this.set('reach', here ? 'STOP HERE' : `${Math.round(d)} m`); this.e.reach.classList.toggle('here', here); }
     const timed = !!fare && Number.isFinite(shift.left); this.show('timer', timed);
     if (timed) { const f = shift.left / fare.quote.seconds; this.e.timerBar.style.transform = `scaleX(${Math.max(0, f)})`; this.e.timer.style.setProperty('--t', f >= this.speedy ? '#25e07a' : f >= this.normal ? '#ffc928' : '#ff4b3e'); this.set('timerText', shift.left.toFixed(1)); }
-    this.set('total', cash(shift.total)); this.show('current', !!fare); if (fare) { this.set('fare', cash(fare.quote.baseCents)); this.set('tips', `+ ${cash(shift.chain.tipsCents)} tips`); }
+    this.money('total', shift.total); this.show('current', !!fare); if (fare) { this.money('fare', fare.quote.baseCents); this.money('tips', shift.chain.tipsCents, '+ ', ' tips'); }
     this.set('speed', String(Math.round(car.speed * 2.237))); this.e.boostBar.style.transform = `scaleX(${car.boost})`; this.e.boost.classList.toggle('lit', car.boosting);
     this.show('combo', shift.chain.combo > 1); this.set('comboN', `×${shift.chain.combo}`);
   }
+  /** Money is slow to format, so only when it changes. */
+  money(k, cents, before = '', after = '') { const was = this.cache.cents ||= {}; if (was[k] === cents) return; was[k] = cents; this.set(k, before + cash(cents) + after); }
   /** One dot per stop of a group: done, current, to come. */
   pips(f) { const k = f.size > 1 ? `${f.size}/${f.leg}` : ''; if (this.cache.pipKey === k) return; this.cache.pipKey = k; this.e.pips.innerHTML = k ? f.stops.map((_, i) => `<i class="${i < f.leg ? 'done' : i === f.leg ? 'now' : ''}"></i>`).join('') : ''; }
   call(text, sub = '', cls = '') { const n = document.createElement('div'); n.className = `call ${cls}`; n.innerHTML = '<b></b><span></span>'; n.firstChild.textContent = text; n.lastChild.textContent = sub; this.e.calls.prepend(n); while (this.e.calls.children.length > 3) this.e.calls.lastChild.remove(); setTimeout(() => n.remove(), 1300); }

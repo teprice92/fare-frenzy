@@ -2,9 +2,11 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.7.0**: Tokyo on a rainy night. A fourth map, from the electronics district to the shopping district, with wet streets, stacked signs and an LED arrow to follow.
+**Version 0.8.0**: polish everywhere. Riders wave you down, climb in and brace in the corners, there is a driver at the wheel, traffic stops at the lights and signals its turns, and there is a new sound system with volume controls.
 
-![Title screen with the four maps](docs/fare-frenzy-v07-title.png)
+![Title screen with the four maps](docs/fare-frenzy-v08-title.png)
+
+![Riders in the back during a drift](docs/fare-frenzy-v08-riders-florence.png)
 
 ![A fare down the boulevard in Tokyo](docs/fare-frenzy-v07-tokyo-ride.png)
 
@@ -26,6 +28,7 @@ Then open http://localhost:8000.
 - **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.
 - **LICENSE:** shifts, earnings and deliveries from every finished shift count towards the next one. Progress is saved in your browser.
 - **GARAGE:** paint the cab in any colour you have opened, or look at the ones still locked. All four maps are open from the start.
+- **SOUND:** levels for music, effects and voices, and rumble on or off. Music and voices are still to come.
 
 ## Controls
 
@@ -39,10 +42,10 @@ Then open http://localhost:8000.
 | Back to the road | R | View |
 | Pause / mute / fullscreen | Esc / M / F | Menu |
 
-Touch controls appear on phones and tablets.
+Touch controls appear on phones and tablets: slide the left thumb to steer; BOOST and DRIFT keep the gas on.
 
 Drifts, jumps and close calls refill boost, and pay tips when someone is aboard. So does staying fast, without the boost. Each one in a row pays more. A hard crash resets the combo.
 
 ## For developers
 
-[ENGINE-NOTES.md](ENGINE-NOTES.md) covers the engine and tuning, [docs/CONTENT.md](docs/CONTENT.md) covers passengers, fares and the city.
+[ENGINE-NOTES.md](ENGINE-NOTES.md) covers the engine and tuning, [docs/CONTENT.md](docs/CONTENT.md) covers passengers, fares and the city, [docs/AUDIO-ASSETS.md](docs/AUDIO-ASSETS.md) lists the sounds to record.

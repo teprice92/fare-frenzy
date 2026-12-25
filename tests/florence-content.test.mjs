@@ -11,10 +11,10 @@ test('title order, legacy exports and independent gateway bundles', () => {
   for (const m of content.maps) {
     assert.equal(m.validateContent(), true)
     for (const key of ['grid', 'destinations', 'pickups']) assert.equal(m[key], m.city[key])
-    for (const key of ['rules','tiers','traffic','quote','settle','stunt','license','roadDistance'])
+    for (const key of ['rules','tiers','quote','settle','stunt','license','roadDistance'])
       assert.equal(m[key], content[key])
   }
-  for (const key of ['city','passengers','groups','generateFares','validateFare'])
+  for (const key of ['city','traffic','passengers','groups','generateFares','validateFare'])
     assert.equal(bay[key], content[key])
   assert.equal(florence.city.name, 'Florence')
   assert.equal(florence.city.arrow, content.arrowThemes.florence)

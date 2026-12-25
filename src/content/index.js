@@ -1,8 +1,10 @@
+import { districts } from './polish.js'
+export { titleTheme, stingers, drivingSounds } from './polish.js'
 import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
 import { lasVegas, vegasPassengers, vegasGroups } from './vegas.js'
 import { licenseRanks, cabColors, resultsCopy } from './progression.js'
 export * from './progression.js'
-import { city, traffic, roadDistance } from './city.js'
+import { city, traffic as baseTraffic, roadDistance } from './city.js'
 import { passengers } from './passengers.js'
 import { quote, tiers, rules, groups, license, settle, stunt } from './fares.js'
 import { florence, florencePassengers, florenceGroups } from './florence.js'
@@ -34,7 +36,7 @@ function validateColors(record, path, colors, palettes = []) {
   }
 }
 
-export function validateContent(map = city, riders = passengers, cars = traffic) {
+export function validateContent(map = city, riders = passengers, cars = baseTraffic) {
   if (!arguments.length) {
     validateProgression()
     unique(maps, m => m.id)
@@ -103,7 +105,7 @@ export function validateContent(map = city, riders = passengers, cars = traffic)
   return true
 }
 
-function mapBundle(id, city, passengers, groups) {
+function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...districts[id]?.traffic }) {
   function routeMeters(from, stops) {
     let meters = 0
     for (const stop of stops) {
@@ -184,7 +186,7 @@ function mapBundle(id, city, passengers, groups) {
   }
 }
 
-const kiteBay = mapBundle('kiteBay', city, passengers, groups)
+const kiteBay = mapBundle('kiteBay', city, passengers, groups, baseTraffic)
 export const maps = [
   mapBundle('florence', florence, florencePassengers, florenceGroups),
   kiteBay,

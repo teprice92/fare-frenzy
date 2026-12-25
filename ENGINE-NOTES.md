@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.7.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.8.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,45 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.8.0 sound, people, traffic, controls
+
+Polish on all four maps. The handling, fare maths and layouts did not change.
+
+**Sound.** `audio.js` is the mixer, `audioBank.js` the slots and files, `music.js` the one track that plays, `synth.js` the stand-ins. What to record, with names and prompts, is in `docs/AUDIO-ASSETS.md`; `tools/build-audio.mjs` turns finished files into `assets/audio/*.mp3.b64.txt` plus `index.json`. **No clip has been recorded yet.** A slot without one plays its stand-in, worked out as samples in code; empty music and voice slots are silent on purpose.
+
+| Layer | Behaviour |
+|---|---|
+| Engine | Two loops, idle and driving. Pitch follows speed through four made-up gears; the throttle opens a filter |
+| Tyres, boost, wind | Loops that follow slip, boost and speed |
+| Ambience | One per map, quieter as you speed up, fades over on a map change |
+| Music | Title theme if there is one, else the map's track. Overlaps its own end, or loops exactly if the clip has loop points. Dips under voices and in the pause menu. Only one decoded track is kept |
+| One-shots | Pickup, drop-off, delivery, tip, combo (climbs a scale), combo lost, walkout, crash, bump, landing, hop, boost, near miss, horns, last-ten-seconds tick, shift over, new license, menus. Horns and near misses come from the side they are on |
+| Voices | Rider's own clip, else persona on this map, else persona. One at a time, 2.4 s apart unless it is a greeting, delivery, tip or walkout |
+
+The SOUND screen (title and pause) has levels for music, effects and voices, all sound, and rumble. They are saved in the browser. The sound sleeps while the page is hidden.
+
+**People.** `people.js` builds riders and the driver as one skinned mesh each; `poses.js` is the movement as plain numbers. `riders.js` moves them: five kinds of wave (from `passenger.wave`), running over, climbing in, and out again, pleased or not. `cabin.js` seats them with the driver: they lean with the corner, brace in a hit, throw their arms up in the air and on stunts. The yellow cab's painted windows are cut out by shader, by height and darkness, and thin panes drawn in their place. A GLB you drop in has no known window height, so people stay hidden in it.
+
+**Traffic.** Eight made-up body shapes in `carView.js`, one draw call each; paint and mix per map come from content (`traffic.palette`, `traffic.bodyStyles`). Cars pick their next turn on entering a street, signal, change lanes, brake with lights, and wait at red lights (before, they crept through). One stuck behind the cab for 2.2 s honks. What happens when you touch one (`meet` in `traffic.js`) is as it was.
+
+**Controls.** Still no flicks or sequences.
+- Pad: finer steering near the centre, trigger dead zone, held directions repeat in menus, B goes back, pulling the pad out pauses. The press of A that starts a shift no longer hops as well.
+- Touch: the stick starts under the thumb and its centre follows, a thumb can roll between pedals, and BOOST and DRIFT hold the gas, since one thumb can't hold both.
+- Rumble: pickup, delivery, hits, landings, and a light tremble in a drift. Phones buzz on the bigger ones where the browser allows it (not iPhones).
+
+**Cost.** Driving down the same street, headless Chromium on a shared 4-core machine, v0.7.0 → v0.8.0. JS is the game's own work per frame with drawing left out, and varies by a third or so between runs. **None of this is a frame rate, and no real GPU was tested.**
+
+| Map | Draw calls | Triangles | JS ms | Garbage KB |
+|---|---|---|---|---|
+| Florence | 291 → 286 | 735k → 732k | 1.6 → 0.9 | 340 → 182 |
+| Kite Bay | 272 → 266 | 934k → 907k | 2.1 → 1.1 | 258 → 115 |
+| Las Vegas | 278 → 278 | 838k → 807k | 3.5 → 0.7 | 548 → 136 |
+| Tokyo | 302 → 300 | 863k → 875k | 1.6 → 0.8 | 248 → 91 |
+
+Most of it came from traffic no longer checking every car against every other, particles written without small arrays, ground height without them, dollar text only when it changes, and cars outside the picture left out. Street dressing is still about 170 draw calls and is the next thing to cut.
+
+**Unchanged.** `car.js`, `lean.js`, `sim.js`, `camera.js`, `peds.js`, `bot.js` and `money.js` are byte-identical to v0.7.0. `shift.js` differs in one line: the "say" event also carries who is speaking and why. `City.height` was rewritten for speed and gave the same number at 801,029 points over the four maps.
 
 ## v0.7.0 Tokyo on a rainy night
 
@@ -268,7 +307,9 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas|tokyo` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
+`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas|tokyo` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop), `sounds=synth` (stand-ins only). `arrow` also takes a style name, such as `arrow=wood`.
+
+Files dropped on the window: a `.glb` is tried as the cab, a sound named after its slot plays in that slot. Both last until reload.
 
 `window.FARE` is the live `Game`.
 
@@ -285,10 +326,12 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 | `game.js` | Screens, map switching, frame loop, events to pictures and sound |
 | `mapCard.js` | The map pictures on the title screen |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
-| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `tokyo.js`, `actors.js`, `people.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `tokyo.js`, `actors.js`, `carView.js`, `people.js`, `riders.js`, `cabin.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `poses.js` | How people move. No Three.js |
 | `look.js` | Content colours with fallbacks. No Three.js |
 | `models.js` | Loads GLBs, as text or binary |
-| `input.js`, `hud.js`, `audio.js`, `style.css`, `money.js` | Controls, overlay, synthesised sound, dollar text |
+| `audio.js`, `audioBank.js`, `music.js`, `synth.js` | Mixer, slots and clips, music, stand-in sounds. `synth.js` needs no Web Audio |
+| `input.js`, `hud.js`, `style.css`, `money.js` | Controls, overlay, dollar text |
 
 The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
 
@@ -339,6 +382,15 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **To ship a new model:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` (`kite`, `chevron`) or `MODELS` (`wood`, `neon`, `tokyo`) in `arrow.js`. `asset` is a GLB path or short name and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.8.0
+
+- `node --test tests/*.test.mjs`. New: `audio.test.mjs` (slots, stand-ins, loops, clip index, build tool, asset list) and `alive.test.mjs` (traffic, poses, stick shaping, pad).
+- Sound in Chromium, by signal level and pitch, with no clips and with ten test tones run through the build tool: nothing before the first key, theme to map track, a track running past its end, voices, pause, mute, map change.
+- Simulated pad and simulated touch: start, drive, both drifts, hop, menus, rumble calls; thumb slides, rolling between pedals, pausing with fingers down. Sound files dropped on the window, right and wrong names.
+- Riders waving, climbing in, riding, in the air and getting out on Kite Bay, Las Vegas and Tokyo, and the same without the air shot on Florence. Greybox cab. Eight map changes without leaking textures or geometry.
+
+Not checked: how any of it sounds to a person, a real gamepad's rumble, a real phone, the frame rate on a real GPU.
 
 ## Checked for v0.7.0
 
@@ -467,7 +519,8 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - The three parties always wait at the same crossings, and a party's other members can also be waiting elsewhere as single fares.
 - Tips are cents ($0.25 to $1 before combos) beside $90+ fares, so stunts matter for boost more than money.
 - Traffic obeys lights but not turning priority, so cars sometimes pass through each other at crossings.
-- Riders vanish into the cab: its windows are painted on, as in the PC version.
+- People show only in the yellow and greybox cabs, not in a GLB you drop in.
+- Seated riders have no seat belts or collision: in a hard slide a hand can poke through a door.
 - A few hairline seams from the original texture remain on the cab's glass, visible up close.
 - Florence is Taylor's street plan snapped to a 200 m grid, not his exact roads: the engine only draws regular grids. His PC buildings are not used either; these are drawn in code.
 - Pitched roofs on homes and barns are only drawn. A cab that lands on one sinks to the flat top beneath.
@@ -478,4 +531,5 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - Rain on Tokyo is only a look: grip is the same on every map.
 - Tokyo drives on the right, like the other maps. The PC version drives on the left.
 - Tyre smoke stays white and dry-looking in the rain.
-- No music, voices, minigames or saved scores. No service worker yet.
+- No music or voices until clips are made. A voice line and the text on screen only match word for word for greetings and tips.
+- No minigames or saved scores. No service worker yet.

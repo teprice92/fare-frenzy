@@ -57,3 +57,35 @@ for (const { city, passengers } of maps) test(city.name + ' keeps rings distinct
     }
   }
 })
+
+test('local traffic, sound briefs and performances cover every map and class', () => {
+  for (const read of [m => m.traffic.carsPerRoadKm, m => m.city.audio.music.prompt,
+    m => m.city.audio.ambience.prompt, m => m.traffic.palette.join()]) {
+    assert.equal(new Set(maps.map(read)).size, 4)
+  }
+  for (const {city, traffic, passengers} of maps) {
+    const {titleTheme, music, ambience, stingers, drivingSounds} = city.audio
+    for (const cue of [titleTheme, music, ambience, drivingSounds.engine, drivingSounds.drift]) {
+      assert.equal(cue.loop, true)
+      assert.ok(cue.prompt.trim())
+    }
+    for (const event of ['pickup','delivery','tip','timeout']) {
+      assert.equal(stingers[event].loop, false)
+      assert.ok(stingers[event].seconds > 0 && stingers[event].prompt.trim())
+    }
+    assert.ok(traffic.bodyStyles.length && traffic.palette.length)
+    for (const color of traffic.palette) assert.match(color, /^#[0-9a-f]{6}$/i)
+    assert.equal(new Set(passengers.map(p => p.persona)).size, tiers.length)
+    for (const p of passengers) {
+      assert.ok(p.wave && p.direction && p.persona)
+      assert.equal(p.voice.scared, p.lines.collision)
+      assert.equal(p.voice.thrilled, p.lines.stunt)
+      for (const event of ['pickup','delivery','scared','thrilled','tipThanks'])
+        assert.match(p.voice[event], /^[^{}]{1,80}$/)
+    }
+    const {audio, ...legacyCity} = city
+    const {palette, bodyStyles, ...legacyTraffic} = traffic
+    const legacyRiders = passengers.map(({id,name,tier,lines}) => ({id,name,tier,lines}))
+    assert.equal(validateContent(legacyCity, legacyRiders, legacyTraffic), true)
+  }
+})

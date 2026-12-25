@@ -1,3 +1,4 @@
+import { districts } from './polish.js'
 // Grid addresses are column,row from the northwest corner.
 export const grid = {
   origin: -800, spacing: 200, width: 32, lanes: 4,
@@ -39,6 +40,7 @@ export const arrowThemes = {
 }
 
 export const city = {
+  audio: districts.kiteBay.audio,
   name: 'Kite Bay', grid, pickups, destinations,
   arrow: arrowThemes.kiteBay,
   visual: {
@@ -59,7 +61,7 @@ export const city = {
 }
 
 export const traffic = {
-  carsPerRoadKm: 3, maxCars: 60, spawnMin: 100, spawnMax: 350, despawn: 420,
+  ...districts.kiteBay.traffic, maxCars: 60, spawnMin: 100, spawnMax: 350, despawn: 420,
   minGap: 18, intersectionClearance: 24, speedMin: 8, speedMax: 16
 }
 

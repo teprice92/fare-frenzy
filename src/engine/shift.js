@@ -33,7 +33,7 @@ export class Shift {
     });
     this.full = this.waiting.length;
   }
-  say(who, key) { const line = who.lines?.[key]; if (line) this.events.push({ type: 'say', name: who.name, text: line.replace('{place}', this.fare?.goal.name ?? this.boarding?.fare.goal.name ?? '') }); }
+  say(who, key) { const line = who.lines?.[key]; if (line) this.events.push({ type: 'say', key, who, name: who.name, text: line.replace('{place}', this.fare?.goal.name ?? this.boarding?.fare.goal.name ?? '') }); }
 
   /** Where the arrow points: the destination, or null while cruising. */
   get target() { return this.fare?.goal || null; }
