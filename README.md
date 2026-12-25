@@ -2,9 +2,11 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.4.0**: a second city. Florence, a desert town with cacti, porches and a wooden arrow, joins Kite Bay.
+**Version 0.5.0**: a career. Finished shifts add up to better licenses, and each license opens a new cab paint.
 
-![Choosing a map](docs/fare-frenzy-v04-title.png)
+![Title screen with the current license](docs/fare-frenzy-v05-title.png)
+
+![A new license at the end of a shift](docs/fare-frenzy-v05-rank-up.png)
 
 ![Drifting in Florence](docs/fare-frenzy-v04-florence-drift.png)
 
@@ -18,7 +20,8 @@ Then open http://localhost:8000.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **MAP:** Florence or Kite Bay. Click a picture, or use left and right.
-- **CAB:** choose the cab model with left and right.
+- **LICENSE:** shifts, earnings and deliveries from every finished shift count towards the next one. Progress is saved in your browser.
+- **GARAGE:** paint the cab in any colour you have opened, or look at the ones still locked. Both maps are open from the start.
 
 ## Controls
 

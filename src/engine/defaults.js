@@ -56,3 +56,10 @@ function generateFares(random = Math.random) {
   return fares;
 }
 export default { city, destinations, pickups, passengers, traffic, rules, tiers, groups, quote, stunt, settle, license, generateFares, roadDistance };
+
+/** License ladder for when the content has none (career.js). Same ids and minimums as the content, so a save means the same with either. */
+const ranks = [['rookie', 'Trainee', 0, 0, 0], ['curb', 'Cabbie', 1, 5000, 1], ['block', 'Regular', 2, 40000, 4], ['shortcut', 'Old Hand', 4, 120000, 9], ['rush', 'Expert', 7, 250000, 17], ['legend', 'Master Cabbie', 12, 500000, 30]]
+  .map(([id, name, shifts, earningsCents, deliveries]) => ({ id, name, shifts, earningsCents, deliveries, flavor: 'Licensed to drive.', rankUp: 'License upgraded!' }));
+const paints = [['yellow', 'Yellow', '#ffcc19'], ['aqua', 'Aqua', '#25e5ff'], ['coral', 'Coral', '#ff7558'], ['lime', 'Lime', '#93f53a'], ['pink', 'Pink', '#ff79cf'], ['violet', 'Violet', '#bd9aff']]
+  .map(([id, name, color], i) => ({ id, name, color, rankId: ranks[i].id }));
+export const progression = { ranks, paints, copy: { nearMiss: 'Nearly there: {rank}.', nextRank: 'Next license: {rank}.', maxRank: 'Top license.' } };

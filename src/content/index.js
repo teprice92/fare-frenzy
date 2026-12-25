@@ -1,3 +1,5 @@
+import { licenseRanks, cabColors, resultsCopy } from './progression.js'
+export * from './progression.js'
 import { city, traffic, roadDistance } from './city.js'
 import { passengers } from './passengers.js'
 import { quote, tiers, rules, groups, license, settle, stunt } from './fares.js'
@@ -32,6 +34,7 @@ function validateColors(record, path, colors, palettes = []) {
 
 export function validateContent(map = city, riders = passengers, cars = traffic) {
   if (!arguments.length) {
+    validateProgression()
     unique(maps, m => m.id)
     for (const entry of maps) entry.validateContent()
     return true
@@ -181,3 +184,28 @@ export const maps = [
   kiteBay
 ]
 export const { generateFares, validateFare } = kiteBay
+
+export function validateProgression(ranks = licenseRanks, paints = cabColors, copy = resultsCopy) {
+  for (const rows of [ranks, paints]) {
+    check(Array.isArray(rows) && rows.length >= 2, 'Invalid progression table')
+    for (const row of rows)
+      check(label(row?.id) && /^[a-z][a-z0-9-]*$/.test(row.id) && label(row.name), 'Invalid progression row')
+    unique(rows, row => row.id)
+    unique(rows, row => row.name.trim().toLowerCase())
+  }
+  for (const [i, rank] of ranks.entries()) {
+    check(label(rank.flavor) && label(rank.rankUp), 'Invalid rank copy')
+    for (const stat of ['shifts', 'earningsCents', 'deliveries'])
+      check(Number.isSafeInteger(rank[stat]) && (i ? rank[stat] > ranks[i-1][stat] : rank[stat] === 0),
+        'Invalid rank ' + stat)
+  }
+  check(paints.length === ranks.length && paints.every((paint, i) =>
+    paint.rankId === ranks[i].id && hex(paint.color)), 'Invalid cab unlock')
+  unique(paints, paint => paint.color.toLowerCase())
+  for (const key of ['nextRank', 'nearMiss', 'maxRank']) {
+    const line = copy?.[key]
+    check(label(line) && (key === 'maxRank' || line.includes('{rank}')) &&
+      !/[{}]/.test(key === 'maxRank' ? line : line.replace('{rank}', '')), 'Invalid results copy')
+  }
+  return true
+}

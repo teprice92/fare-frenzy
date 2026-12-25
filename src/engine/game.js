@@ -5,6 +5,7 @@ import { Arrow } from './arrow.js';
 import { Audio } from './audio.js';
 import { Bot } from './bot.js';
 import { CABS, makeCab } from './cabs.js';
+import { Career, newTally, tallyUp } from './career.js';
 import { Chase } from './camera.js';
 import { CityView } from './cityView.js';
 import { BUILT_IN, findMap } from './content.js';
@@ -12,6 +13,7 @@ import { Fx } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { newLean, stepLean } from './lean.js';
+import { careerLine, chip, esc, licenseStrip, paintRow, results } from './licenseView.js';
 import { mapCard } from './mapCard.js';
 import { cash, dollars } from './money.js';
 import { Post, TONE } from './post.js';
@@ -22,8 +24,9 @@ import { VERSION } from './version.js';
 const $ = (s) => document.querySelector(s);
 
 export class Game {
-  /** @param maps content bundles from loadMaps(), in menu order */
-  constructor(maps, opts = {}) {
+  /** @param maps content bundles from loadMaps(), in menu order
+   *  @param progression ranks and paints from loadProgression() */
+  constructor(maps, progression, opts = {}) {
     this.maps = [...maps]; this.opts = opts; this.state = 'title'; this.time = 0; this.acc = 0; this.sel = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); $('#stage').append(r.domElement);
     r.shadowMap.enabled = opts.shadows !== false; r.shadowMap.type = THREE.PCFSoftShadowMap; this.ratio = Math.min(devicePixelRatio || 1, 1.75);
@@ -38,6 +41,9 @@ export class Game {
     if (opts.map && !findMap(maps, opts.map)) console.warn(`[fare-frenzy] no map called ${opts.map}`);
     const first = [findMap(maps, opts.map), findMap(maps, last), ...maps, BUILT_IN].filter(Boolean);
     if (!first.some((m) => this.setMap(m))) throw new Error('no map could be built');
+    // Test runs (a bot, a clock of their own) show the career but never add to it.
+    let store = null; try { store = localStorage; } catch { /* blocked */ }
+    this.career = new Career(progression, store, { readOnly: !!opts.bot || !!opts.clock }); this.tryPaint = progression.paints.find((o) => o.id === opts.paint) || null;
     let saved = null; try { saved = localStorage.getItem('ff-cab-3'); } catch { /* private mode */ }
     this.cabId = opts.cab || saved || CABS[0].id; this.cabReady = this.setCab(CABS.find((c) => c.id === this.cabId) || CABS[0]);
     addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
@@ -83,10 +89,18 @@ export class Game {
   // ---- cab model ----
   async setCab(def) {
     const n = (this.cabTurn = (this.cabTurn || 0) + 1), cab = await makeCab(def); if (n !== this.cabTurn) return;
-    if (this.cab) this.scene.remove(this.cab.group); this.cab = cab; this.cabId = def.id; this.scene.add(cab.group);
+    if (this.cab) { this.scene.remove(this.cab.group); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.cabId = def.id; this.scene.add(cab.group);
     cab.flames = [-0.45, 0.45].map((x) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe0ff').multiplyScalar(2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(x, 0.42, cab.tail); m.visible = false; cab.body.add(m); return m; });
     cab.brakes = [-0.62, 0.62].map((x) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.17).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1a10').multiplyScalar(3), transparent: true, opacity: 0.8, depthWrite: false })); m.position.set(x, 0.8, cab.tail - 0.03); m.visible = false; cab.body.add(m); return m; });
   }
+  /** Colour the cab: the garage row being looked at, else `?paint=`, else the driver's own. The first paint is the model as it came. */
+  spray() { const { career } = this, p = (this.state === 'garage' && career.paints[this.sel]) || this.tryPaint || career.paint; this.cab?.spray?.(p === career.paints[0] ? null : p.color); }
+  usePaint(p) { if (this.career.setPaint(p)) { this.tryPaint = null; this.audio.play('pickup'); } else this.audio.play('tick'); this.menu(); }
+  cyclePaint(d) { this.tryPaint = null; this.career.cyclePaint(d); this.menu(); }
+  /** Behind the title and the garage the bot drives. */
+  get idle() { return this.state === 'title' || this.state === 'garage'; }
+  garage() { this.career.load(); this.state = 'garage'; this.menu(true); this.sel = Math.max(0, this.career.paints.indexOf(this.career.paint)); this.menu(); }
+  leaveGarage() { this.state = 'title'; this.menu(true); this.sel = this.items().length - 1; this.menu(); }
   cycleCab(d) { const i = (CABS.findIndex((c) => c.id === this.cabId) + d + CABS.length) % CABS.length; this.cabId = CABS[i].id; try { localStorage.setItem('ff-cab-3', this.cabId); } catch { /* private mode */ } this.setCab(CABS[i]); this.menu(); }
   /** Drop a .glb on the window to try it as the cab. */
   dropModels() {
@@ -97,26 +111,31 @@ export class Game {
   // ---- screens ----
   begin(mode) {
     this.mode = mode; this.sim = new Sim(this.content, { seed: this.seed(), free: mode === 'free', clock: this.opts.clock, city: this.city });
-    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.state = 'drive'; this.lastTick = 99; this.menu();
+    this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.acc = 0; this.tally = newTally(); this.report = null; this.state = 'drive'; this.lastTick = 99; this.menu();
     this.hud.bannerShow(mode === 'free' ? 'FREE DRIVE' : 'GO!', mode === 'free' ? 'No clocks. Learn the streets.' : 'Stop in a coloured ring. The colour is the fare.', '');
   }
   toTitle() { this.state = 'title'; this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = new Actors(this.scene, this.sim, this.content.city.arrow?.color); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
   items() {
-    if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`CAB: ${(CABS.find((c) => c.id === this.cabId)?.name || 'Custom').toUpperCase()}`, () => this.cycleCab(1), (d) => this.cycleCab(d)]];
+    if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.paint.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)]];
+    if (this.state === 'garage') return [...this.career.paints.map((p) => [paintRow(this.career, p), () => this.usePaint(p), null, null, `paint${this.career.unlocked(p) ? '' : ' locked'}${this.career.paint === p ? ' on' : ''}`]),
+      [`MODEL: ${(CABS.find((c) => c.id === this.cabId)?.name || 'Custom').toUpperCase()}`, () => this.cycleCab(1), (d) => this.cycleCab(d)], ['BACK', () => this.leaveGarage()]];
     if (this.state === 'pause') return [['RESUME', () => this.pause(false)], ['RESTART', () => this.begin(this.mode)], [this.audio.muted ? 'SOUND: OFF' : 'SOUND: ON', () => { this.audio.mute(); this.menu(); }], ['QUIT TO TITLE', () => this.toTitle()]];
-    if (this.state === 'over') return [['DRIVE AGAIN', () => this.begin('shift')], ['TITLE', () => this.toTitle()]];
+    if (this.state === 'over') return [['DRIVE AGAIN', () => this.begin('shift')], ...(this.report?.paints || []).filter((p) => p !== this.career.paint).map((p) => [`PAINT IT ${esc(p.name).toUpperCase()}`, () => { this.sel = 0; this.usePaint(p); }]), ['TITLE', () => this.toTitle()]];
     return [];
   }
   menu(reset = false) {
     const m = $('#menu'), { state } = this; document.body.dataset.state = state; if (m.dataset.state !== state) reset = true; m.dataset.state = state; if (reset) this.sel = 0;
-    const items = this.items(), list = `<nav class="items">${items.map(([t, , , maps], i) => (maps ? this.mapRow(maps, i) : `<button data-i="${i}" class="${i === this.sel ? 'sel' : ''}">${t}</button>`)).join('')}</nav>`;
+    const items = this.items(), list = `<nav class="items">${items.map(([t, , , maps, cls = ''], i) => (maps ? this.mapRow(maps, i) : `<button data-i="${i}" class="${cls}${i === this.sel ? ' sel' : ''}">${t}</button>`)).join('')}</nav>`;
     const keys = this.input.offered ? '<p class="keys">Slide the left side to steer. Hold BRAKE while steering at speed, or DRIFT, to slide.</p>' : `<dl class="keys">${[['Drive', 'W S / ↑ ↓', 'RT LT'], ['Steer', 'A D / ← →', 'Left stick'], ['Drift', 'Brake + steer, or Space', 'LT + steer, or B'], ['Boost', 'Shift', 'X or RB'], ['Hop', 'E', 'A or LB'], ['Reset / pause', 'R / Esc', 'View / Menu']].map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}</dd><dd>${c}</dd></div>`).join('')}</dl>`;
     const badge = `<div class="version">v${VERSION}</div>`;
-    if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1><p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
+    if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1>${licenseStrip(this.career)}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
     else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${list}${keys}</section>${badge}`;
-    else if (state === 'over') { const s = this.sim.shift; m.innerHTML = `<section class="panel over"><p class="sub">SHIFT OVER</p><div class="licence"><em>LICENSE</em><b></b></div><div class="earned">${cash(s.total)}</div><p class="sub">${s.delivered} delivered${s.lost ? `, ${s.lost} walked out` : ''}. Best combo ×${s.bestCombo}.</p>${list}</section>${badge}`; m.querySelector('.licence b').textContent = this.content.license(s.total); }
+    else if (state === 'garage') m.innerHTML = `<section class="title garage"><h2>GARAGE</h2>${licenseStrip(this.career)}<p class="tag">${careerLine(this.career)}</p>${list}</section>${badge}`;
+    else if (state === 'over') { const { shift } = this.sim; m.innerHTML = `<section class="panel over">${results({ shift, tally: this.tally, report: this.report, grade: this.content.license(shift.total), unfinished: this.unfinished, saved: this.career.stored })}${list}</section>${badge}`; }
     else m.innerHTML = '';
-    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else items[+b.dataset.i][1](); b.blur(); }));
+    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else { this.sel = +b.dataset.i; items[this.sel][1](); } b.blur(); }));
+    if (state === 'garage' || state === 'over') m.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    this.spray();
   }
   /** One picture per map. Click one, or left and right on the row. */
   mapRow(maps, i) { return `<div class="maps${i === this.sel ? ' sel' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
@@ -128,7 +147,7 @@ export class Game {
     if (k === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); return; }
     if (k === 'blur') { this.pause(true); return; }
     if (this.state === 'drive') { if (k === 'pause') this.pause(true); else if (k === 'reset') { this.sim.rescue(); this.chase.reset(); } return; }
-    if (k === 'pause') { this.pause(false); return; }
+    if (k === 'pause') { if (this.state === 'garage') this.leaveGarage(); else this.pause(false); return; }
     const items = this.items(); if (!items.length || (this.state === 'over' && this.overAt > this.time - 0.8)) return;
     if (k === 'ok') { e?.preventDefault?.(); items[this.sel][1](); }
     else if (k === 'up' || k === 'down') { this.sel = (this.sel + (k === 'up' ? -1 : 1) + items.length) % items.length; this.menu(); this.audio.play('tick'); }
@@ -153,7 +172,7 @@ export class Game {
     if (running) {
       this.time += dt; this.acc += dt;
       while (this.acc >= DT) {
-        this.acc -= DT; inp = this.state === 'title' || (drive && this.opts.bot) ? this.bot.read() : drive ? this.input.read() : IDLE;
+        this.acc -= DT; inp = this.idle || (drive && this.opts.bot) ? this.bot.read() : drive ? this.input.read() : IDLE;
         const c = this.sim.car; this.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
         for (const e of this.sim.step(inp)) this.event(e);
         if (inp.hop && !c.grounded) this.input.hopFor = 0;
@@ -176,8 +195,8 @@ export class Game {
     else if (e.type === 'pickup') { audio.play('pickup'); if (e.fare.size > 1) hud.bannerShow(`GROUP OF ${e.fare.size}`, `${e.fare.size} stops on one clock. Paid at the last one.`, 'leg'); }
     else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('pickup'); this.actors.dropOff(car.x, car.z, e.rider); }
     else if (e.type === 'bail') { hud.bannerShow('NO FARE', e.fare.size > 1 ? `${e.fare.name} walked out. The whole fare is gone.` : `${e.fare.rider.name} walked out`, 'bad'); audio.play('bad'); for (let k = 0; k < e.aboard; k++) this.actors.dropOff(car.x, car.z, e.fare.stops[e.fare.leg + k].rider, k); }
-    else if (e.type === 'delivered') { hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); audio.play('cash'); this.actors.dropOff(car.x, car.z, e.rider); }
-    else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; audio.play('over'); this.menu(true); }
+    else if (e.type === 'delivered') { tallyUp(this.tally, e); hud.bannerShow(e.rating.toUpperCase(), `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds); audio.play('cash'); this.actors.dropOff(car.x, car.z, e.rider); }
+    else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; this.unfinished = e.unfinished; this.report = this.career.record({ earningsCents: shift.total, deliveries: shift.delivered }); audio.play(this.report.promoted ? 'cash' : 'over'); this.menu(true); }
   }
 
   draw(dt, inp) {
@@ -197,15 +216,17 @@ export class Game {
       const x = p.x - s * 1.4 - c * o, z = p.z - c * 1.4 + s * o; fx.mark(i, slide && dt ? { x, y: p.y, z } : null);
       if (slide && dt && Math.random() < dt * 40) fx.emit({ x, y: p.y + 0.25, z, vx: car.vx * 0.15, vz: car.vz * 0.15, vy: 0.9, life: 0.7, size: 0.5, grow: 2.6, r: 0.93, g: 0.93, b: 0.95, a: 0.2 });
     });
-    if (this.state === 'title') { this.orbit = Math.sin(this.time * 0.17) * 0.9; } else this.orbit = 0;
+    const garage = this.state === 'garage';
+    this.orbit = this.state === 'title' ? Math.sin(this.time * 0.17) * 0.9 : garage ? 2.5 + Math.sin(this.time * 0.25) * 0.5 : 0;   // the garage shows the nose and a flank
     this.chase.update(p, car, city, dt || 1e-4, this.orbit);
-    const cam = this.chase.cam, wide = innerWidth > 900 && this.state === 'title';      // keep the cab clear of the title panel
-    if (wide) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.22, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+    // Keep the cab clear of the panel: beside it, or above it on a narrow screen.
+    const cam = this.chase.cam, w = innerWidth, h = innerHeight, side = this.idle && w > (garage ? 700 : 900) ? (garage ? 298 / w : 0.22) : 0, up = garage && !side ? 0.3 : 0;
+    if (side || up) cam.setViewOffset(w, h, -w * side, h * up, w, h); else if (cam.view?.enabled) cam.clearViewOffset();
     const light = this.sun, gx = Math.round(p.x / 4) * 4, gz = Math.round(p.z / 4) * 4;
     light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(SUN);
-    this.actors.update(a, dt, this.time); this.arrow.update(cam, p, this.state === 'title' ? null : shift.target, dt, this.time);
+    this.actors.update(a, dt, this.time); this.arrow.update(cam, p, this.idle ? null : shift.target, dt, this.time);
     fx.update(dt, clamp((car.speed - 40) / 16, 0, 1), this.renderer.domElement.height); this.cityView.update(sim, cam);
-    if (this.state !== 'title') this.hud.update(sim, Math.atan2(-cam.matrixWorld.elements[8], -cam.matrixWorld.elements[10]));
+    if (!this.idle) this.hud.update(sim, Math.atan2(-cam.matrixWorld.elements[8], -cam.matrixWorld.elements[10]));
     const tick = Math.ceil(shift.clock); if (this.state === 'drive' && tick < 10 && tick < this.lastTick) this.audio.play('tick'); this.lastTick = tick;
     this.audio.update(car, inp, this.state === 'drive'); this.post.render(this.scene, cam);
   }

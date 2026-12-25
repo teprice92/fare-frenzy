@@ -4,10 +4,11 @@ import { box, merge } from './geo.js';
 import { loadModel } from './models.js';
 
 /** The first row is the default. Add a row to offer another cab. `front` is the model axis the bonnet points along.
+ *  `yellow`: the model's own body colour, the one a license paint replaces; leave it out and the model can't be repainted.
  *  `wheels`: 'own' if the model has nodes named wheel-front-left and so on (they spin and steer), false if its wheels are part of the body, true to add ours. */
 export const CABS = [
-  { id: 'yellow', name: 'Yellow Cab', url: 'cab-yellow', front: '-x', length: 4.7, wheels: 'own' },
-  { id: 'greybox', name: 'Greybox' },
+  { id: 'yellow', name: 'Yellow Cab', url: 'cab-yellow', front: '-x', length: 4.7, wheels: 'own', yellow: '#ffb000' },
+  { id: 'greybox', name: 'Greybox', yellow: '#ffc21a' },
 ];
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
@@ -50,7 +51,28 @@ export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, cl
   const floor = new THREE.Mesh(merge([box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); body.add(floor);
   return { ...base, wheels: hubs };
 }
+/** Lets a cab be resprayed without a second texture. A texel is read as body yellow mixed towards white by its blue share, times brightness,
+ *  so highlights, seams and the edges of the black checks stay as they were. Greys, glass and red lamps have no yellow in them and don't change. */
+function sprayable(cab, yellow) {
+  const from = new THREE.Color(yellow), shift = { value: new THREE.Color(0, 0, 0) }, mine = new Map();
+  cab.group.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!mine.has(o.material)) {
+      const m = o.material.clone(); mine.set(o.material, m); m.customProgramCacheKey = () => 'cab-spray';
+      m.onBeforeCompile = (s) => {
+        s.uniforms.spray = shift; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 spray;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 c = diffuseColor.rgb; float r = max(c.r, 1e-4); diffuseColor.rgb = max(vec3(0.0), c + spray * r * clamp(1.0 - c.b / r, 0.0, 1.0) * smoothstep(0.22, 0.34, c.g / r)); }`);
+      };
+    }
+    o.material = mine.get(o.material);
+  });
+  /** @param color '#rrggbb', or null for the paint it came with */
+  cab.spray = (color) => { if (color) { shift.value.set(color); shift.value.r -= from.r; shift.value.g -= from.g; shift.value.b -= from.b; } else shift.value.setRGB(0, 0, 0); };
+  cab.scrap = () => { for (const m of mine.values()) m.dispose(); };
+  return cab;
+}
+const greybox = () => sprayable(greyboxCab(), CABS.find((c) => c.id === 'greybox').yellow);
 export async function makeCab(def) {
-  if (!def?.url) return greyboxCab();
-  try { return await glbCab(def); } catch (e) { console.warn(`[fare-frenzy] cab "${def.id}" could not be loaded, using the greybox cab: ${e.message}`); return greyboxCab(); }
+  if (!def?.url) return greybox();
+  try { const cab = await glbCab(def); return def.yellow ? sprayable(cab, def.yellow) : cab; } catch (e) { console.warn(`[fare-frenzy] cab "${def.id}" could not be loaded, using the greybox cab: ${e.message}`); return greybox(); }
 }

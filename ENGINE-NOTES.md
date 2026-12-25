@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.4.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.5.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,44 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.5.0 license ladder and garage
+
+Ranks, paints and copy are content (`src/content/progression.js`, contract in `CONTENT-NOTES.md`). The engine half is `career.js` (rules and save, no DOM), `licenseView.js` (HTML) and `cabs.js` (paint).
+
+**What counts.** A shift driven to the end of its clock. Free drive, and a shift that is restarted or quit, add nothing. A group is one delivery. The rank is the last one with all three minimums met (shifts, earnings, deliveries). It is worked out from the totals every time and never saved.
+
+**Two things used to be called a license.** `license(totalCents)` still grades a single shift, and the results screen calls that GRADE. LICENSE now means the career rank.
+
+**The save** is `localStorage['ff-career-1']`: `{shifts, earningsCents, deliveries, bestShiftCents, paint}`.
+
+| What goes wrong | What happens |
+|---|---|
+| No save | New driver |
+| Unreadable save | New driver; the old text is kept in `ff-career-1-broken` |
+| One bad field | That field starts again, the rest stays |
+| Storage blocked or full | The career lasts until the page closes, and the results screen says it isn't saved |
+| Two tabs | The save is read again before each change, so both tabs' shifts count |
+| Saved paint unknown or locked | The first paint shows; the choice is kept |
+| Ladder content missing or invalid | The built-in ladder in `defaults.js`, all of it, with the same ids and minimums. Maps are not affected |
+
+To start over: `localStorage.removeItem('ff-career-1')`. Pages opened with `?bot` or `?clock=` read the save and never write it.
+
+**Screens.** The title shows the rank and what the next one still takes. Results show where the money came from, the best shift, the grade, the rank, a bar per minimum with this shift's share in green, and any new paint with a button to use it. The near-miss line appears when at most one shift is missing and earnings and deliveries are both at 75% or more. GARAGE replaces the CAB row on the title: left and right there switch between open paints, Enter opens the full list. Selecting a locked paint in the garage previews it on the cab. The model choice moved into the garage.
+
+**Unlocks only add.** Both maps, both models and every mode are open from the start. Paints are looks only.
+
+**Paint.** One shader line replaces the yellow of the model's texture (`yellow` in `CABS`), so no extra textures ship. Checks, chrome, glass and the red lamps keep their colours; the small amber lamps follow the paint. The first paint leaves the model exactly as it came from Taylor's PC, which is a little more orange than the swatch `#ffcc19`. A `.glb` dropped on the window is never repainted.
+
+**Speed.** Headless Chromium on a software renderer, 1280x720, Kite Bay, two runs each. This shows v0.5 is not heavier; it is not a frame rate anyone will see. No real GPU was tested.
+
+| | v0.4.0 | v0.5.0, painted cab |
+|---|---|---|
+| Draw calls / triangles | 98 / 599,630 | 98 / 599,630 |
+| Script and driver per frame | 3.8, 3.0 ms | 3.3, 4.5 ms |
+| Whole frame in software | 998, 1015 ms | 1010, 1105 ms |
+
+**Unchanged.** Every other `.js` file in `src/engine/` is byte-identical to v0.4.0, including `car.js`, `lean.js`, `input.js`, `shift.js` and `sim.js`. The breakdown on the results screen only adds up what `settle` returned.
 
 ## v0.4.0 Florence and map select
 
@@ -135,7 +173,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. `?map=florence|kitebay` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow`, `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
+`?mode=shift|free` skips the title. `?map=florence|kitebay` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop). `arrow` also takes a style name, such as `arrow=wood`.
 
 `window.FARE` is the live `Game`.
 
