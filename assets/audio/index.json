@@ -1,1 +1,40 @@
-{ "clips": {} }
+{
+ "clips": {
+  "ambience-florence": {
+   "file": "ambience-florence.mp3.b64.txt",
+   "seconds": 20
+  },
+  "crash": {
+   "file": "crash.mp3.b64.txt",
+   "seconds": 1
+  },
+  "delivery": {
+   "file": "delivery.mp3.b64.txt",
+   "seconds": 0.88
+  },
+  "engine-drive": {
+   "file": "engine-drive.mp3.b64.txt",
+   "seconds": 6
+  },
+  "music-florence": {
+   "file": "music-florence.mp3.b64.txt",
+   "seconds": 73.84
+  },
+  "pickup": {
+   "file": "pickup.mp3.b64.txt",
+   "seconds": 0.48
+  },
+  "tyre-drift": {
+   "file": "tyre-drift.mp3.b64.txt",
+   "seconds": 3
+  },
+  "voice-hurried-pickup-florence": {
+   "file": "voice-hurried-pickup-florence.mp3.b64.txt",
+   "seconds": 1.36
+  },
+  "voice-hurried-thrilled": {
+   "file": "voice-hurried-thrilled.mp3.b64.txt",
+   "seconds": 2.24
+  }
+ }
+}
