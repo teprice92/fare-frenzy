@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.1.1 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.1.2 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,24 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.1.2 body roll
+
+Looks only: `lean.js` changed, `car.js` and `input.js` did not. The drift test is still pinned to the v0.1.0 result.
+
+- The body leans out of the turn, like a real car on its springs. In v0.1.1 it leaned in.
+- Roll follows cornering load (`cornerLoad`): turn rate times forward speed. In a drift the sideways slip counts too, so the body stays leaned while countersteering.
+- `tanh` eases roll towards `LEAN.max` (0.1 rad, 5.7 degrees), so there is no hard stop. In the air the load is zero and the body levels out.
+- Roll and side slope use critically damped springs: a gentle start, no overshoot, and the same motion at any frame rate.
+
+| Full steering on the flat, gas held | Roll |
+|---|---|
+| 5 m/s | 1.1 degrees |
+| 10 m/s | 2.7 degrees |
+| 20 to 42 m/s | 3.0 degrees (the tyres limit cornering at 24 m/s2) |
+| Drift, 20 to 42 m/s | 4.2 to 4.4 degrees at most |
+
+At 20 m/s and up, 30% steering gives 1.0 degree and 60% gives 1.9. Roll reaches 90% of its peak in about 0.3 s. To tune: `LEAN.perAccel` for the amount (positive leans in), `LEAN.rate` for how fast it follows, `LEAN.slideGrip` for drifts.
 
 ## v0.1.1 tuning (Taylor's first playtest, Dec 24 2026)
 
@@ -20,7 +38,7 @@ He asked for three fixes, and for the drift feel to stay as it is. Nothing in th
 | Odd tilt in turns | The side-slope angle had the wrong sign, so on a hill the cab tilted against the road as it turned across it. Roll also reached 0.20 rad, and jumped with every small hop | Sign fixed. Lean moved from `game.js` to `lean.js`, with its numbers in `LEAN` |
 | Too few fares | 15 fares on 27 of 81 crossings, never restocked until all were gone | 30 riders and 39 pickup crossings (content), restocked when under 80% are left (`RESTOCK` in `shift.js`) |
 
-`LEAN` for normal cornering: `perAccel` 0.0026 rad per m/s2 of sideways pull (was 0.0042 plus a slip term), `max` 0.065 rad or 3.7 degrees (was 0.20 in all), `rate` 7 (was 9). It leans into the turn, like the drift does. For a body that rolls outward, make `perAccel` negative. `LEAN.drift` keeps the v0.1.0 slide pose. `LEAN.air` is 0.05.
+The v0.1.1 roll numbers were replaced in v0.1.2, above.
 
 | Measured | v0.1.0 | v0.1.1 |
 |---|---|---|
@@ -101,6 +119,16 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 - **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. Set `wheels: false` if it has its own. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` in `arrow.js` (`kite`, `chevron`). `asset` is a GLB path and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
+
+## Checked for v0.1.2
+
+Node and headless Chromium with software GL, 2026-12-25.
+
+- `node --test tests/*.test.mjs`: 20 of 20. New or rewritten roll tests: direction, proportion and mirroring; no jumps or rocking; countersteered drift; 60 against 30 frames a second.
+- A whole bot shift through the browser's frame code, stepped at 60 frames a second: 67 s, two deliveries, six drifts, results screen, restart. Roll peaked at 3.9 degrees and never moved more than 0.33 degrees in a frame. No page errors apart from the blocked web font.
+- Pictures: `docs/fare-frenzy-v012-*.png` (title, straight, turn-left, turn-right, drift). The two `closeup` ones use a low test camera, not the game's.
+
+Not checked: a person driving it.
 
 ## Checked for v0.1.1
 

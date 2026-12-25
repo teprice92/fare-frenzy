@@ -1,4 +1,4 @@
-// What Taylor's first playtest asked for (v0.1.1): planted at speed, a sane lean, plenty of fares, and the drift left alone.
+// What Taylor's playtests asked for: planted at speed, plenty of fares, the drift left alone (v0.1.1), and a natural body roll (v0.1.2).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadContent } from '../src/engine/content.js'
@@ -68,15 +68,38 @@ test('the cab lies on a side slope instead of tilting against it', () => {
   assert.ok(slopes > 100)
 })
 
-test('roll grows with cornering, stays small, mirrors, and does not twitch', () => {
-  const roll = (steer, speed) => { const car = new Car({ x: 0, z: 0, heading: 0 }, flat), L = newLean(); let last = 0, turnsBack = 0, was = 0
-    car.vz = speed
-    for (let i = 0; i < 60; i++) { const gas = car.speed < speed ? 1 : 0; car.step({ ...IDLE, steer, throttle: gas }, DT); stepLean(L, car, flat, car, DT); const d = Math.sign(L.roll - last); if (was && d && d !== was && Math.abs(L.roll - last) > 1e-4) turnsBack++; was = d || was; last = L.roll }
-    return { roll: L.roll, turnsBack } }
-  const gentle = roll(0.3, 35), hard = roll(1, 35)
-  assert.ok(gentle.roll > 0.005 && hard.roll > gentle.roll * 2, `${gentle.roll} ${hard.roll}`)
-  assert.ok(hard.roll <= LEAN.max); assert.ok(Math.abs(hard.roll + roll(-1, 35).roll) < 1e-3)
-  assert.equal(gentle.turnsBack + hard.turnsBack, 0)
+/** Drive the flat lot and record the roll after every step. `plan(i)` gives the inputs. */
+const rollTrace = (plan, { speed = 30, steps = 150, dt = DT } = {}) => {
+  const car = new Car({ x: 0, z: 0, heading: 0 }, flat), L = newLean(), out = []; car.vz = speed
+  for (let i = 0; i < steps; i++) { car.step({ ...IDLE, throttle: car.speed < speed ? 1 : 0, ...plan(i) }, DT); if ((i + 1) % Math.round(dt / DT) === 0) { stepLean(L, car, flat, car, dt); out.push(L.roll) } }
+  return out
+}
+const peak = (t) => Math.max(...t.map(Math.abs))
+
+test('roll leans out of the turn, in proportion to load and speed, and mirrors', () => {
+  const held = (steer, speed) => rollTrace(() => ({ steer }), { speed, steps: 60 }).at(-1)
+  const gentle = held(0.3, 35), half = held(0.5, 35), hard = held(1, 35)
+  assert.ok(gentle < -0.005 && half < gentle * 1.4 && hard < half * 1.6, `${gentle} ${half} ${hard}`)      // right turn, left side down
+  assert.ok(Math.abs(hard) < 0.06 && Math.abs(hard + held(-1, 35)) < 1e-3)
+  assert.ok(Math.abs(held(1, 4)) < Math.abs(held(1, 8)) * 0.6 && Math.abs(held(1, 8)) < Math.abs(hard), 'less roll when slow')
+})
+
+test('roll eases in and out, never jumps, and settles level without rocking', () => {
+  for (const drift of [false, true]) {
+    const t = rollTrace((i) => (i < 60 ? { steer: 1, handbrake: drift, throttle: 1 } : { throttle: 1 }))
+    for (let i = 2; i < t.length; i++) { assert.ok(Math.abs(t[i] - t[i - 1]) < 0.008, 'no jump'); assert.ok(Math.abs(t[i] - 2 * t[i - 1] + t[i - 2]) < 0.0025, 'no kink') }
+    assert.ok(Math.max(...t) < 1e-3, 'never rocks past level'); assert.ok(peak(t) < LEAN.max); assert.ok(peak(t.slice(-30)) < 1e-3, 'level again')
+  }
+})
+
+test('roll holds through a countersteered drift', () => {
+  const t = rollTrace((i) => ({ steer: i < 25 ? 1 : -0.6, handbrake: true, throttle: 1 }), { steps: 45 })
+  assert.ok(Math.max(...t.slice(10)) < -0.02, 'body flopped to the other side mid-drift')
+})
+
+test('roll looks the same at 60 and 30 frames a second', () => {
+  const plan = (i) => ({ steer: i < 60 ? 1 : 0 }), a = rollTrace(plan), b = rollTrace(plan, { dt: DT * 2 })
+  b.forEach((v, i) => assert.ok(Math.abs(v - a[i * 2 + 1]) < 0.004))
 })
 
 test('fares are close together', () => {
