@@ -1,3 +1,16 @@
+# v0.10 model and driver voice handoff
+
+Claude can import `drivers` and `passengerModels` from src/content/index.js. Read `driver.cab.model` and `driver.cab.livery`. Resolve riders with `passengerModels[map.id][rider.persona]`. Kite Bay has no assigned pack, so it borrows Business, Crooner, Tourist, Gamer and Madam. No driver meshes are available.
+
+| Driver | Cab | Driver | Cab |
+| --- | --- | --- | --- |
+| pippa | Yellow | bram | Cruiser |
+| tansy | 4x4 | orris | Kei |
+| velva | Convertible | kip | Van |
+| nori | Hatch | suzu | EV |
+
+Lando can use the session export in docs/CONTENT.md for 48 ElevenLabs inputs. Each driver has a distinct `direction` and two alternatives each at `voice.pickup`, `voice.nearMiss` and `voice.shiftEnd`. Key recordings by driver ID, cue and take. This handoff includes scripts and logical model keys only. No media imported or generated.
+
 # v0.9 driver handoff
 
 Read the global `drivers` export from src/content/index.js. Each driver owns one `cab`. Pippa is first with neutral ratings. Use `id` for saves and `persona` for the existing voice lookup. See docs/CONTENT.md for decal placement and rating bounds. No new audio, models, unlock gates or handling changes are included.

@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.9.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.10.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,50 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.10.0 models from the PC, and cabbies who talk
+
+**Models.** Cabs and riders come from Taylor's Unreal project as GLBs. All are in: seven cabs beside the yellow one, and nine riders. `tools/import-models.py` puts them in; docs/MODEL-ASSETS.md says how to correct one.
+
+| File | Job |
+|---|---|
+| `tools/import-models.py`, `simplify.mjs`, `models.json` | GLB to small text file. Thins it out, cuts wheels free, measures windows, paint, roof and doors; renames bones and stands them upright. `models.json` holds corrections. `tools/vendor/` has meshoptimizer's simplifier (MIT), which the game itself does not load |
+| `assets/models/index.json` | What has been delivered, with measurements. Nothing outside it is requested |
+| `models.js` | Reads that list. `PersonModel` lets any rig take the poses in `poses.js`, whatever pose it was built in |
+| `cabs.js` | `driverCab` uses `cab.model` from the content if it is listed, else `builtCab`. The respray works for any strong body colour |
+| `people.js`, `riders.js` | A `Person` starts in the coded shape and changes when the model arrives |
+
+`CABS` and `OWN_MODEL` are gone: their numbers are in `index.json`. `?cab=` takes any listed model.
+
+**Voices.** `quips.js` decides when a cabbie speaks, `audio.quip` plays it, and the caption shows either way. Lines are content; slots and direction are in docs/DRIVER-VOICES.md. A close call the cabbie yells at is one the rider keeps quiet about.
+
+**Balance.** Still looks and sound only. `car.js`, `sim.js`, `shift.js`, `traffic.js`, `lean.js`, `camera.js`, `bot.js`, `input.js` and `money.js` are identical to v0.9.0.
+
+**Checked** with the real files, 2026-12-25, in headless Chromium with software GL. Every cab from four or more sides with its driver and riders, and in play on its driver's home map: moving off, stopping, first fare aboard. All six licence paints on all seven new cabs. Every rider standing, waving, running and seated in a viewer. Pictures: `docs/fare-frenzy-v10-cab-<driver>.png`, `docs/fare-frenzy-v10-rider.png`.
+
+All seven cabs drove nose first as they came, and their odd sizes are real (big tyres, mirrors, signs). What was wrong:
+
+| Cab | Put right |
+|---|---|
+| Cruiser (Bram) | Grille emblem and garbled sign painted out. Half-hidden wheels made whole. Seats, dash and ceiling moved |
+| 4x4 (Tansy) | Its "TAXXXI" board and a stray sheet in the bed removed, lettering painted out. Glass opened. Respray left the wheels alone. One bench, two riders in the bed |
+| Kei (Orris) | Window range was wrong. Wheels measured again and made whole. Ramen art painted out where the door plate goes. Lamps stay red |
+| Convertible (Velva) | Was taken for closed. Scribbled plate painted out, sign on the rear deck, wheels rounder and made whole |
+| Van (Kip) | A real VW badge and a garbled roof decal painted out, and the hearts under the door plate. Glass opened. Half-hidden wheels made whole |
+| Hatch (Nori) | Window range was wrong. White body dyed, so it takes the house colour. Plate and badge painted out |
+| EV (Suzu) | The blown-out roof was its own neon sign: removed. Half of each tyre stayed on the body: wheels measured again. Glass opened. The neon takes the house colour, the dark body stays |
+| Yellow (Pippa) | Nothing |
+
+No rider needed corrections of their own, only smaller textures or fewer triangles to fit. All nine had two faults with one cause each:
+
+- **Limbs crossed.** `PersonModel` read joint positions from the bind matrices, which also hold the packing scale. It reads the bones now.
+- **Torn pictures**, on cabs too. Thinning out crossed the seams of the texture. `mend()` in the import tool gives such faces their piece of picture back.
+
+Also in the game: head and brake lights sit on each model's own lamps, wheels turn at a speed that fits their size, tall riders sink into the seat rather than go through the roof, and their legs stay above the floor.
+
+**Still visible up close:** small flecks at texture seams (kei windows, hatch pillars, van panels, cruiser door), faint veins in Velva's dark paint, a grid pattern in the cruiser's cream panel.
+
+**Not checked:** the frame rate with real models on a real GPU, phones, more than one rider at a time in play (three were seated in the viewer), and brands beyond what a person would spot in renders. The Crooner looks a lot like an Elvis impersonator; that is a decision for Taylor.
 
 ## v0.9.0 drivers and their cabs
 
@@ -24,7 +68,7 @@ START SHIFT and FREE DRIVE open PICK YOUR CABBIE; DRIVE AGAIN skips it, and the 
 | `showroom.js` | The room behind the driver and garage screens, and the portraits, taken in the game from the same models |
 | `driverView.js` | HTML of the picker |
 
-**Which cab.** Pippa, the default, drives Taylor's own yellow model (`cab-yellow`) with a sign, a board on the roof and door plates added by `dress` in `cabs.js`. The other seven are built from `cab` in the content. To give a driver a real model: build it with `tools/build-models.py`, add a row to `CABS` and name it in `OWN_MODEL`. The old MODEL row in the garage is gone; `?cab=yellow` or `?cab=greybox` still puts anyone in one, and dropping a `.glb` on the window still works.
+**Which cab.** Pippa, the default, drives Taylor's own yellow model (`cab-yellow`) with a sign, a board on the roof and door plates added by `dress` in `cabs.js`. The other seven are built from `cab` in the content. The old MODEL row in the garage is gone; `?cab=yellow` or `?cab=greybox` still puts anyone in one, and dropping a `.glb` on the window still works.
 
 **Paint.** Each driver's cab keeps its own paint. House Colors (their own primary) come first, then the license paints; paint only replaces the primary, so roof, decals and sign stay.
 
@@ -333,7 +377,7 @@ Side effect: hill crests no longer give air at any speed, so BIG AIR and its boo
 
 ## URL options
 
-`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas|tokyo` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop), `sounds=synth` (stand-ins only). `arrow` also takes a style name, such as `arrow=wood`.
+`?mode=shift|free` skips the title. `?map=florence|kitebay|lasvegas|tokyo` picks the map. Also `seed=7`, `clock=120` (longer shift for testing), `cab=yellow` (any listed model) or `greybox`, `paint=aqua` (any paint, locked or not, for this visit), `arrow=path.glb&arrowFront=x`, `content=builtin`, `bot` (it drives), `touch` (show touch controls), `shadows=0`, `bloom=0`, `quality=fixed` (no automatic quality drop), `sounds=synth` (stand-ins only). `arrow` also takes a style name, such as `arrow=wood`.
 
 Files dropped on the window: a `.glb` is tried as the cab, a sound named after its slot plays in that slot. Both last until reload.
 
@@ -404,9 +448,9 @@ Engine choices the content doesn't cover: a drift pays every 0.8 s of slide, a j
 
 ## Swapping models
 
-- **Cabs:** add a row to `CABS` in `cabs.js` with `url`, `front` (model axis the bonnet points along) and `length`. The model is turned, scaled and stood on wheels. `wheels`: `'own'` if it has nodes named `wheel-front-left`, `wheel-front-right`, `wheel-rear-left`, `wheel-rear-right`; `false` if they are part of the body; `true` to add ours. The first row is the default. The title screen's CAB entry cycles them. A failed load falls back to the greybox cab.
+- **Cabs and riders:** `tools/import-models.py`, see docs/MODEL-ASSETS.md. A failed load falls back to the coded shape.
 - **Quick try:** drop a `.glb` on the game window (add `?cabFront=z` or `?cabWheels=0` if needed).
-- **To ship a new model:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
+- **To ship a new arrow:** put the GLB in `assets/pc-import/`, add it to `tools/build-models.py` and to `SHIPPED` in `models.js`, run the tool, and use its short name as `url` or `asset`.
 - **Arrows, per map:** content `city.arrow = { style, color, asset }`. `style` is a key of `STYLES` (`kite`, `chevron`) or `MODELS` (`wood`, `neon`, `tokyo`) in `arrow.js`. `asset` is a GLB path or short name and wins over `style`; `front` defaults to `x`, which is right for the three arrows in `assets/pc-import/arrows/`.
 
 ## Checked for v0.8.0

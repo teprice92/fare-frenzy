@@ -2,7 +2,11 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.9.0**: pick your cabbie. Eight drivers, each with a cab of their own: a surf-topped yellow sedan, a pickup with smoke stacks, a just-married van and more. They all drive and pay the same, so choose the one you like.
+**Version 0.10.0**: cabbies who talk back. Each of the eight has something to say to whoever gets in, at a close call and at the end of a shift. All eight cabs and their riders are now real 3D models. Drivers and cabs all drive and pay the same, so choose the one you like.
+
+![Pippa answers a rider](docs/fare-frenzy-v10-caption.png)
+
+![Velva signs off](docs/fare-frenzy-v10-signoff.png)
 
 ![Picking a cabbie](docs/fare-frenzy-v09-select.png)
 
@@ -51,4 +55,4 @@ Drifts, jumps and close calls refill boost, and pay tips when someone is aboard.
 
 ## For developers
 
-[ENGINE-NOTES.md](ENGINE-NOTES.md) covers the engine and tuning, [docs/CONTENT.md](docs/CONTENT.md) covers passengers, fares and the city, [docs/AUDIO-ASSETS.md](docs/AUDIO-ASSETS.md) lists the sounds to record.
+[ENGINE-NOTES.md](ENGINE-NOTES.md) covers the engine and tuning, [docs/CONTENT.md](docs/CONTENT.md) covers passengers, fares and the city, [docs/AUDIO-ASSETS.md](docs/AUDIO-ASSETS.md) lists the sounds to record, [docs/DRIVER-VOICES.md](docs/DRIVER-VOICES.md) the cabbies' lines, and [docs/MODEL-ASSETS.md](docs/MODEL-ASSETS.md) the 3D models to bring over.
