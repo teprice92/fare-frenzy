@@ -1,7 +1,9 @@
 // The people who matter: waiting at the kerb, running up, climbing in, and walking off at the other end.
 // Looks only. The rules (shift.js) decide when someone is aboard; this decides what that looks like.
 import * as THREE from 'three';
+import { personaOf } from './audioBank.js';
 import { Person, SEATED, STREET } from './people.js';
+import { slotOf } from './models.js';
 import { blend, newPose, part, run, sit, wave, WAVES } from './poses.js';
 import { hash } from './look.js';
 import { clamp, damp, lerp, wrap } from './util.js';
@@ -15,13 +17,15 @@ export const waveOf = (who) => (WAVES.includes(who?.wave) ? who.wave : WAVES[Mat
 export class Riders {
   /** @param corner (x, z) => [x, y, z] of the sidewalk corner nearest a crossing */
   constructor(group, sim, cabin, corner) { this.group = group; this.sim = sim; this.cabin = cabin; this.corner = corner; this.off = []; }
+  /** Someone as this map draws them: the content's model for their kind of person here, once it is in; until then, or without one, in their own clothes. */
+  person(rider) { return new Person(rider, slotOf('pax', this.sim.content.people?.[personaOf(rider)])); }
   dispose() { for (const w of this.off) w.p.dispose(); this.cabin?.clear(); }
 
   /** Everyone for one waiting fare, side by side on the corner, facing the ring. */
   wait(w) {
     const [x, , z] = this.corner(w.x, w.z), yaw = Math.atan2(w.x - x, w.z - z);
     return w.stops.map(({ rider }, k) => {
-      const p = new Person(rider), o = (k - (w.size - 1) / 2) * 1.2, px = x + Math.cos(yaw) * o, pz = z - Math.sin(yaw) * o;
+      const p = this.person(rider), o = (k - (w.size - 1) / 2) * 1.2, px = x + Math.cos(yaw) * o, pz = z - Math.sin(yaw) * o;
       p.home = [px, this.sim.city.height(px, pz), pz]; p.group.position.set(...p.home); p.group.rotation.y = yaw; p.style = waveOf(rider); p.beat = hash(rider.id, 13) * 9; this.group.add(p.group); return p;
     });
   }
@@ -56,7 +60,7 @@ export class Riders {
       const g = p.group, at = g.position; if (!p.from) { p.from = at.clone(); p.dist = 0; } g.visible = true;
       const u = clamp((t / length) * 1.18 - k * 0.06, 0, 1), go = Math.min(1, u / 0.5), sink = ease(clamp((u - 0.5) / 0.5, 0, 1)), door = this.door(p, 0, 0, V), x = lerp(p.from.x, door.x, ease(go)), z = lerp(p.from.z, door.z, ease(go)), dist = Math.hypot(x - at.x, z - at.z), y = this.sim.city.height(x, z);
       p.phase += Math.min(dist, 0.25) * 2.1; run(A, p.phase, 1); this.cabin.seatAt(base + k, V); const size = lerp(STREET, SEATED, sink); p.scale(size);
-      at.set(lerp(x, V.x, sink), lerp(y, V.y - 0.92 * size * p.size, sink) + Math.sin(sink * Math.PI) * 0.12, lerp(z, V.z, sink)); g.rotation.y = go < 1 ? Math.atan2(car.x - x, car.z - z) : car.yaw + wrap(Math.atan2(car.x - x, car.z - z) - car.yaw) * (1 - sink);
+      at.set(lerp(x, V.x, sink), lerp(y, V.y - p.hip * size * p.size, sink) + Math.sin(sink * Math.PI) * 0.12, lerp(z, V.z, sink)); g.rotation.y = go < 1 ? Math.atan2(car.x - x, car.z - z) : car.yaw + wrap(Math.atan2(car.x - x, car.z - z) - car.yaw) * (1 - sink);
       sit(B, time); B.bend += Math.sin(sink * Math.PI) * 0.7; p.set(blend(p.pose, A, B, sink));
     });
   }
@@ -65,7 +69,7 @@ export class Riders {
 
   /** Out of the door, over to the corner, and a wave (or not) from there. */
   dropOff(rider, happy = true, n = 0) {
-    const { car, city } = this.sim, p = this.cabin.leave(rider) || new Person(rider), to = this.corner(car.x, car.z); p.group.position.set(car.x, car.y, car.z); p.side = 0; p.group.position.set(to[0], 0, to[2]); this.door(p, n, 0, V);   // the door on the side they are heading for
+    const { car, city } = this.sim, p = this.cabin.leave(rider) || this.person(rider), to = this.corner(car.x, car.z); p.group.position.set(car.x, car.y, car.z); p.side = 0; p.group.position.set(to[0], 0, to[2]); this.door(p, n, 0, V);   // the door on the side they are heading for
     p.scale(STREET); p.group.position.set(V.x, city.height(V.x, V.z), V.z); p.group.rotation.set(0, Math.atan2(to[0] - V.x, to[2] - V.z), 0); this.group.add(p.group); this.off.push({ p, to: [to[0] + n * 1.1, to[2]], t: -n * 0.22, done: 0, happy });
     if (this.off.length > 8) this.off.shift().p.dispose();
   }

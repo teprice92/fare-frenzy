@@ -11,7 +11,7 @@ const HEX = /^#[a-f0-9]{6}$/i
 const dir = new URL('../assets/models/', import.meta.url)
 const glb = (name) => { const b = Buffer.from(readFileSync(new URL(name, dir), 'utf8'), 'base64'); return { b, doc: JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))) } }
 
-test('version is 0.9.0', () => assert.equal(VERSION, '0.9.0'))
+test('version is 0.10.0', () => assert.equal(VERSION, '0.10.0'))
 
 test('map colours: content wins field by field, anything missing or wrong falls back', () => {
   assert.deepEqual(visualOf({}), VISUAL); assert.deepEqual(visualOf(undefined), VISUAL)
@@ -47,7 +47,8 @@ test('riders are easy to tell apart in both content sets', async () => {
 })
 
 test('shipped models are plain text and valid GLBs of a sane size', () => {
-  const files = readdirSync(dir); assert.deepEqual(files.sort(), ['arrow-neon', 'arrow-tokyo', 'arrow-wood', 'cab-yellow', 'fare-marker'].map((n) => `${n}.glb.b64.txt`))
+  const listed = Object.entries(JSON.parse(readFileSync(new URL('index.json', dir), 'utf8')).models), files = readdirSync(dir).filter((f) => f !== 'index.json'); for (const [slot, row] of listed) assert.equal(row.file, `${slot}.glb.b64.txt`)
+  assert.deepEqual(files.sort(), [...['arrow-neon', 'arrow-tokyo', 'arrow-wood', 'fare-marker'].map((n) => `${n}.glb.b64.txt`), ...listed.map(([, row]) => row.file)].sort())
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8'); assert.match(text, /^[A-Za-z0-9+/]+=*$/, f); assert.ok(text.length < 1.5e6, f)
     const { b, doc } = glb(f); assert.equal(b.toString('latin1', 0, 4), 'glTF'); assert.equal(b.readUInt32LE(8), b.length); assert.equal(doc.buffers[0].byteLength, b.length - 28 - b.readUInt32LE(12))
