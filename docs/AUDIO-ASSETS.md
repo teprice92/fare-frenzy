@@ -172,6 +172,8 @@ Reactions, on every map. On screen each rider has their own wording, so these ar
 
 `thrilled` plays on stunts and `scared` on hard hits, so they come up most: they are worth a second and third take (`-2`, `-3`). The game leaves at least 2.4 s between remarks and lowers the music under them. One particular rider can have their own line too: `voice-<rider id>-<moment>`, with ids from `src/content/`.
 
+The cabbies' own lines are a list of their own: [DRIVER-VOICES.md](DRIVER-VOICES.md).
+
 ## Count
 
 5 music tracks, 4 ambiences, 5 driving loops, 20 short sounds, 45 voice lines: **79 clips**, of which batch 1 is 9.
