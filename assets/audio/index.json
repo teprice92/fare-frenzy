@@ -18,7 +18,7 @@
   },
   "boost": {
    "file": "boost.mp3.b64.txt",
-   "seconds": 0.6
+   "seconds": 1
   },
   "boost-loop": {
    "file": "boost-loop.mp3.b64.txt",
@@ -26,7 +26,7 @@
   },
   "bump": {
    "file": "bump.mp3.b64.txt",
-   "seconds": 0.68
+   "seconds": 0.48
   },
   "combo": {
    "file": "combo.mp3.b64.txt",
@@ -34,7 +34,7 @@
   },
   "combo-lost": {
    "file": "combo-lost.mp3.b64.txt",
-   "seconds": 0.48
+   "seconds": 0.6
   },
   "crash": {
    "file": "crash.mp3.b64.txt",
@@ -66,15 +66,15 @@
   },
   "horn-2": {
    "file": "horn-2.mp3.b64.txt",
-   "seconds": 0.48
+   "seconds": 0.8
   },
   "land": {
    "file": "land.mp3.b64.txt",
-   "seconds": 0.48
+   "seconds": 0.6
   },
   "menu-move": {
    "file": "menu-move.mp3.b64.txt",
-   "seconds": 2
+   "seconds": 0.48
   },
   "menu-select": {
    "file": "menu-select.mp3.b64.txt",
@@ -114,15 +114,15 @@
   },
   "shift-over": {
    "file": "shift-over.mp3.b64.txt",
-   "seconds": 0.48
+   "seconds": 2
   },
   "tick": {
    "file": "tick.mp3.b64.txt",
-   "seconds": 0.8
+   "seconds": 0.48
   },
   "timeout": {
    "file": "timeout.mp3.b64.txt",
-   "seconds": 0.6
+   "seconds": 0.68
   },
   "tip": {
    "file": "tip.mp3.b64.txt",

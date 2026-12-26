@@ -1,3 +1,18 @@
+# v0.9 driver handoff
+
+Read the global `drivers` export from src/content/index.js. Each driver owns one `cab`. Pippa is first with neutral ratings. Use `id` for saves and `persona` for the existing voice lookup. See docs/CONTENT.md for decal placement and rating bounds. No new audio, models, unlock gates or handling changes are included.
+
+| Home | Driver ID | Name | Body | Roof sign | Persona |
+| --- | --- | --- | --- | --- | --- |
+| Kite Bay | pippa | Pippa Skeg | sedan | SPLASH | daredevil |
+| Kite Bay | bram | Bram Bellfin | wagon | AHOY | regular |
+| Florence | tansy | Tansy Rattle | pickup | HOT | hurried |
+| Florence | orris | Orris Tick | compact | TICK | observer |
+| Las Vegas | velva | Velva Vanish | coupe | POOF | performer |
+| Las Vegas | kip | Kip Clatter | van | VOW | daredevil |
+| Tokyo | nori | Nori Pip | hatchback | 1UP | performer |
+| Tokyo | suzu | Suzu Fold | sedan | FOLD | observer |
+
 # v0.8 polish handoff
 
 All four maps start open in the same order. Fare math and progression are unchanged. See the v0.8 tables in docs/CONTENT.md for density, vehicle styles, wave cues and script keys. Read audio from `entry.city.audio` and car styling from `entry.traffic`. Use the rider from the selected map for each stop. Older bundles can omit the new fields.

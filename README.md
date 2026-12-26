@@ -2,7 +2,9 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.8.0**: polish everywhere. Riders wave you down, climb in and brace in the corners, there is a driver at the wheel, traffic stops at the lights and signals its turns, and there is a new sound system with volume controls.
+**Version 0.9.0**: pick your cabbie. Eight drivers, each with a cab of their own: a surf-topped yellow sedan, a pickup with smoke stacks, a just-married van and more. They all drive and pay the same, so choose the one you like.
+
+![Picking a cabbie](docs/fare-frenzy-v09-select.png)
 
 ![Title screen with the four maps](docs/fare-frenzy-v08-title.png)
 
@@ -22,12 +24,13 @@ Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and 
 
 Then open http://localhost:8000.
 
-- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Picking someone up adds 2 to 4 seconds, more for longer fares. On drop-off, Speedy adds 5 seconds, Normal adds 2.
+- **DRIVER:** START SHIFT and FREE DRIVE both ask who is driving. Left and right to choose, Enter to go. Your last pick is remembered.
+- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.
 - **LICENSE:** shifts, earnings and deliveries from every finished shift count towards the next one. Progress is saved in your browser.
-- **GARAGE:** paint the cab in any colour you have opened, or look at the ones still locked. All four maps are open from the start.
+- **GARAGE:** paint each driver's cab in any colour you have opened, or put it back in its house colors. All four maps are open from the start.
 - **SOUND:** levels for music, effects and voices, and rumble on or off. Music and voices are still to come.
 
 ## Controls

@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.8.2 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.9.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -10,26 +10,31 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
 
-## v0.8.2 time for a pickup
+## v0.9.0 drivers and their cabs
 
-Picking someone up now adds seconds to the shift clock, on top of the drop-off seconds. They land when boarding ends, with the same green "+N" beside the clock.
+START SHIFT and FREE DRIVE open PICK YOUR CABBIE; DRIVE AGAIN skips it, and the results screen has CHANGE DRIVER. `?mode=` starts at once with the saved driver, `?driver=bram` picks one. The roster is content (`drivers`, docs/CONTENT.md).
 
-| | Red | Orange | Yellow | Light green | Green |
-|---|---|---|---|---|---|
-| Pickup | +2 | +2 | +3 | +3 | +4 |
+**Balance: cosmetic only.** Decided for v0.9: every cab has the same handling, collision size, boost, clocks and pay. The three ratings on the card are for show, and the card says so. Real trade-offs would change the drift feel Taylor approved, and make fares and license targets easier with some drivers than others. A test checks that the rule files (`car.js`, `sim.js`, `shift.js` and so on) never mention drivers.
 
-Drop-off is unchanged: Speedy +5, Normal +2, Slow 0. Every pickup is worth less than a Speedy drop-off, though a yellow or longer pickup is worth more than a Normal one. Groups get it once, by class; free drive gets none. The riders' own timer, prices, tips and ratings did not change. The numbers are the last column of `tiers` in `src/content/fares.js`.
+| File | Job |
+|---|---|
+| `roster.js` | Loads and checks the roster, whole or not at all (else one built-in driver). `CABBIES` holds each driver's clothes, hair and props; `driver.look` in the content would win |
+| `bodies.js` | Seven cab bodies made in code (`BODIES`), roof sign, rims, and one party piece per lead decal (`PIECES`) |
+| `motifs.js`, `livery.js` | The nine decal shapes, and the canvases for doors, rear panels, roof and sign |
+| `showroom.js` | The room behind the driver and garage screens, and the portraits, taken in the game from the same models |
+| `driverView.js` | HTML of the picker |
 
-Bot, whole shifts from 60 s, seeds 1 to 8 on each map, with the pickup seconds off and on:
+**Which cab.** Pippa, the default, drives Taylor's own yellow model (`cab-yellow`) with a sign, a board on the roof and door plates added by `dress` in `cabs.js`. The other seven are built from `cab` in the content. To give a driver a real model: build it with `tools/build-models.py`, add a row to `CABS` and name it in `OWN_MODEL`. The old MODEL row in the garage is gone; `?cab=yellow` or `?cab=greybox` still puts anyone in one, and dropping a `.glb` on the window still works.
 
-| Map | Shift length, average | Longest | Deliveries | Earned |
-|---|---|---|---|---|
-| Florence | 69.6 → 78.5 s | 75 → 84 s | 2.4 → 2.5 | $467 → $528 |
-| Kite Bay | 67.8 → 77.1 s | 72 → 90 s | 2.0 → 2.4 | $438 → $541 |
-| Las Vegas | 69.3 → 78.0 s | 77 → 89 s | 2.4 → 2.5 | $467 → $504 |
-| Tokyo | 69.9 → 79.5 s | 77 → 89 s | 2.5 → 2.8 | $481 → $546 |
+**Paint.** Each driver's cab keeps its own paint. House Colors (their own primary) come first, then the license paints; paint only replaces the primary, so roof, decals and sign stay.
 
-A good player gains more than the bot. Not measured.
+**Save.** `driver` and `coats` are added to `ff-career-1` once someone is chosen or painted. A paint from before v0.9 goes to Pippa's cab, since it was that model. The old `ff-cab-3` choice is ignored.
+
+**Would be better as real assets** (nothing was generated):
+- Models: seven cab GLBs to replace the coded bodies. Same needs as the yellow cab: a taxi with near-black windows, wheels that can be cut free, no brands or lettering.
+- Voices: a hello and a shift-start line per driver. They are silent now; the persona clips are riders' lines and would sound wrong.
+
+**Unchanged.** `car.js`, `sim.js`, `shift.js`, `traffic.js`, `lean.js`, `camera.js`, `bot.js`, `input.js` and `money.js` are identical to v0.8.2.
 
 ## v0.8.0 sound, people, traffic, controls
 
