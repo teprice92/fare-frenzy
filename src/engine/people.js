@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { extend } from './carView.js';
 import { box, tint } from './geo.js';
 import { lookOf } from './look.js';
+import { loadPerson } from './models.js';
 import { newPose } from './poses.js';
 
 const at = (g, x, y, z, color) => tint(g.translate(x, y, z), color);
@@ -65,23 +66,32 @@ export const STREET = 1.22, SEATED = 0.82;
 
 /** Someone with joints. `set(pose)` moves them; see poses.js. */
 export class Person {
-  constructor(who) {
+  /** @param slot a model to wear (models.js). They start out in the built-in shape and change into it when it arrives, in whatever pose they are in. */
+  constructor(who, slot = null) {
     const key = who?.id || 'rider'; if (!cache.has(key)) { const l = lookOf(who); cache.set(key, { l, geo: rigged(l) }); }
     const { l, geo } = cache.get(key), bones = BONES.map(([name, up, x, y]) => { const b = new THREE.Bone(); b.name = name; const p = up < 0 ? [0, 0, 0] : BONES[up]; b.position.set(x - (up < 0 ? 0 : p[2]), y - (up < 0 ? 0 : p[3]), 0); return b; });
     BONES.forEach(([, up], i) => { if (up >= 0) bones[up].add(bones[i]); });
     this.who = who; this.size = l.size; this.bones = bones; this.pose = newPose(); this.phase = 0; this.group = new THREE.Group();
-    const m = this.mesh = new THREE.SkinnedMesh(geo, MAT); m.castShadow = true; m.boundingSphere = AROUND.clone(); m.add(bones[HIPS]); this.group.add(m); this.group.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones), m.matrixWorld); this.scale(STREET);
+    const m = this.mesh = new THREE.SkinnedMesh(geo, MAT); m.castShadow = true; m.boundingSphere = AROUND.clone(); m.add(bones[HIPS]); this.group.add(m); this.group.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones), m.matrixWorld); this.hip = 0.92; this.scale(STREET);
+    if (slot) loadPerson(slot).then((model) => { if (model && !this.gone) this.wear(model); });
   }
+  /** Same person, same place, someone else's body. */
+  wear(model) {
+    const old = this.mesh, was = this.hip, m = model.mesh(); m.mesh.castShadow = old.castShadow; m.mesh.boundingSphere = AROUND.clone(); this.model = m; this.mesh = m.mesh; this.group.add(m.mesh); old.removeFromParent(); old.skeleton.dispose();
+    this.hip = model.hip; this.over = model.over; if (this.sat !== undefined && this.group.position.y === this.sat - was * this.group.scale.x) this.group.position.y = this.sat - this.hip * this.group.scale.x; this.set();
+  }
+  shadow(on) { this.mesh.castShadow = on; }
   scale(k) { this.group.scale.setScalar(k * this.size); return this; }
   set(p = this.pose) {
+    if (this.model) { this.model.set(p); return this; }
     const b = this.bones; b[HIPS].position.y = 0.92 + p.y; b[HIPS].rotation.set(p.pitch, 0, -p.roll); b[CHEST].rotation.set(p.bend, p.twist, -p.side); b[HEAD].rotation.set(p.nod, p.look, -p.tilt, 'YXZ');
     b[ARM[0]].rotation.set(-p.armL, 0, p.outL); b[ARM[1]].rotation.set(-p.armR, 0, -p.outR); b[FORE[0]].rotation.x = -p.elbowL; b[FORE[1]].rotation.x = -p.elbowR;
     b[LEG[0]].rotation.x = -p.hipL; b[LEG[1]].rotation.x = -p.hipR; b[SHIN[0]].rotation.x = p.kneeL; b[SHIN[1]].rotation.x = p.kneeR;
     b[SKIRT].rotation.x = -(p.hipL + p.hipR) * 0.45; b[SKIRT].scale.z = 1 + Math.abs(p.hipL - p.hipR) * 0.4; return this;
   }
   /** Tall hats come off in the cab. */
-  hat(on) { this.bones[HAT].scale.setScalar(on ? 1 : 0.001); }
-  dispose() { this.group.removeFromParent(); this.mesh.skeleton.dispose(); }
+  hat(on) { if (!this.model) this.bones[HAT].scale.setScalar(on ? 1 : 0.001); }
+  dispose() { this.gone = true; this.group.removeFromParent(); this.mesh.skeleton.dispose(); }
 }
 
 /** Sidewalk crowd: one shape, one draw call. Legs, knees and arms swing on the graphics card; colours come per person.

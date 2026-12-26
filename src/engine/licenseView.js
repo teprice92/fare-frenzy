@@ -29,15 +29,15 @@ const bar = (p) => {
   const old = Math.min(1, p.need ? p.had / p.need : 1), gain = p.stat === 'earningsCents' ? whole(p.have - p.had) : p.have - p.had;
   return `<div class="bar${p.share === 1 ? ' done' : ''}"><em>${LABEL[p.stat]}</em><span>${amount(p.stat, p.have)} / ${amount(p.stat, p.need)}${p.have > p.had ? `<b>+${gain}</b>` : ''}</span><u><i style="width:${(p.share * 100).toFixed(1)}%"></i><i class="was" style="width:${(old * 100).toFixed(1)}%"></i></u></div>`;
 };
-/** @param shift the finished Shift @param tally from tallyUp() @param report from Career.record() @param grade the content's per-shift license letter */
-export function results({ shift: s, tally: t, report: r, grade, unfinished, saved }) {
+/** @param shift the finished Shift @param tally from tallyUp() @param report from Career.record() @param grade the content's per-shift license letter @param signOff { name, text }, the cabbie's last word */
+export function results({ shift: s, tally: t, report: r, grade, unfinished, signOff, saved }) {
   const rows = [['Base fares', t.fares], ['Tips', t.tips], ['Time bonus', t.time]].map(([k, v]) => `<div><dt>${k}</dt><dd>${cash(v)}</dd></div>`).join('');
   const speeds = Object.entries(t.ratings).map(([k, n]) => `${n} ${esc(k)}`).join(', ');
   return `<div class="shiftside"><h2>SHIFT OVER</h2>
 <div class="pay"><div class="earned">${cash(s.total)}</div><div class="grade"><em>GRADE</em><b>${s.total ? esc(grade) : 'None'}</b></div></div>
 <p class="sub${r.newBest ? ' best' : ''}">${r.newBest ? 'New best shift!' : `Best shift ${cash(r.bestCents)}`}</p>
 <dl class="tally">${rows}</dl>
-<p>${s.delivered} delivered${speeds ? ` (${speeds})` : ''}${s.lost ? `, ${s.lost} walked out` : ''}. Best combo ×${s.bestCombo}.${t.best ? ` Top fare: ${esc(t.bestFare)}, ${cash(t.best)}.` : ''}${unfinished ? ' The clock beat the last fare, so it paid nothing.' : ''}</p></div>
+<p>${s.delivered} delivered${speeds ? ` (${speeds})` : ''}${s.lost ? `, ${s.lost} walked out` : ''}. Best combo ×${s.bestCombo}.${t.best ? ` Top fare: ${esc(t.bestFare)}, ${cash(t.best)}.` : ''}${unfinished ? ' The clock beat the last fare, so it paid nothing.' : ''}</p>${signOff ? `<p class="signoff"><b>${esc(signOff.name)}</b>${esc(signOff.text)}</p>` : ''}</div>
 <div class="rankside${r.promoted ? ' up' : ''}"><div class="licence"><em>${r.promoted ? 'NEW LICENSE' : 'LICENSE'}</em><b>${esc(r.rank.name)}</b><span>${esc(r.promoted ? r.rank.rankUp : r.rank.flavor)}</span></div>
 ${r.paints.length ? `<p class="won">${r.paints.map((p) => `${chip(p)}<span>New paint: <b>${esc(p.name)}</b></span>`).join('')}</p>` : ''}
 <p class="line">${esc(r.line)}</p>${r.progress.map(bar).join('')}${saved ? '' : '<p class="unsaved">Not saved on this device.</p>'}</div>`;

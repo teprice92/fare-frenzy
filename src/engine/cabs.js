@@ -1,18 +1,13 @@
 // Cab models. The simulation never looks in here, so any model can be swapped in without touching the handling.
 import * as THREE from 'three';
-import { builtCab, extras, roofSign, scrap } from './bodies.js';
+import { bodyOf, builtCab, extras, roofSign, scrap } from './bodies.js';
 import { box, merge, tint } from './geo.js';
 import { roundel } from './livery.js';
-import { loadModel } from './models.js';
+import { loadModel, modelRow, slotOf } from './models.js';
 
-/** Models that can be driven. A driver gets one by name in OWN_MODEL below; `?cab=` puts anyone in one. `front` is the model axis the bonnet points along.
- *  `yellow`: the model's own body colour, the one a license paint replaces; leave it out and the model can't be repainted.
- *  `windows`: heights in metres between which near-black paint is glass. It is cut away so the people inside show; without it they stay out of sight.
- *  `wheels`: 'own' if the model has nodes named wheel-front-left and so on (they spin and steer), false if its wheels are part of the body, true to add ours. */
-export const CABS = [
-  { id: 'yellow', name: 'Yellow Cab', url: 'cab-yellow', front: '-x', length: 4.7, wheels: 'own', yellow: '#ffb000', windows: [0.9, 1.42] },
-  { id: 'greybox', name: 'Greybox', yellow: '#ffc21a' },
-];
+/** What `?cab=` takes: a listed model by its name (`yellow`, and `kei` and so on once delivered), or the greybox. */
+export const cabNamed = (name) => (!name ? null : name === 'greybox' ? { id: name } : { id: name, slot: slotOf('cab', name) });
+const GREY = '#ffc21a';
 const TURN = { z: 0, '-z': Math.PI, x: -Math.PI / 2, '-x': Math.PI / 2 };
 
 /** A cab is { group, body, wheels: [frontLeft, frontRight, rearLeft, rearRight], tail, windows }. Metres, nose towards +z, tyres on y = 0. */
@@ -37,8 +32,11 @@ export function greyboxCab() {
 }
 
 const OWN = ['wheel-front-left', 'wheel-front-right', 'wheel-rear-left', 'wheel-rear-right'];
-/** Fit any GLB: turned to face +z, scaled to `length`, centred, standing on its wheels. */
-export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, clearance, windows }) {
+/** Fit any GLB: turned to face +z, scaled to `length`, centred, standing on its wheels. `front` is the model axis the bonnet points along.
+ *  `wheels`: 'own' if it has nodes named wheel-front-left and so on (they spin and steer), false if its wheels are part of the body, true to add ours.
+ *  `windows`: heights in metres between which near-black paint is glass. It is cut away so the people inside show; without it they stay out of sight.
+ *  `open`: no roof, so they show anyway. `floor`: how much higher than usual its underside is. */
+export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, clearance, windows, open, floor: lift = 0 }) {
   const scene = await loadModel(url), own = wheels === 'own';
   const group = new THREE.Group(), body = new THREE.Group(), turn = new THREE.Group(); group.add(body); body.add(turn); turn.add(scene); turn.rotation.y = TURN[front] ?? 0; turn.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(turn), k = length / (b.max.z - b.min.z); turn.scale.setScalar(k); turn.updateMatrixWorld(true);
@@ -52,8 +50,8 @@ export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, cl
     hub.radius = at.y; hub.position.copy(at); hub.add(spin); hub.spin = spin; group.add(hub); group.updateMatrixWorld(true); spin.attach(w); return hub;
   });
   // The model is hollow where its wheels were. A dark floor closes it off.
-  const floor = new THREE.Mesh(merge(windows ? [box(width * 0.62, 0.3, length * 0.9, 0, 0.42, 0, '#0d0e11'), ...[-1, 1].map((s) => box(width * 0.62, 0.34, length * 0.22, 0, 0.6, s * length * 0.34, '#0d0e11'))] : [box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); floor.userData.ours = true; body.add(floor);
-  return { ...base, wheels: hubs, shell: windows ? scene : null, glass: windows };
+  const floor = new THREE.Mesh(merge(windows || open ? [box(width * 0.62, 0.3, length * (lift ? 0.7 : 0.9), 0, 0.42, 0, '#0d0e11'), ...(lift ? [] : [-1, 1].map((s) => box(width * 0.62, 0.34, length * 0.22, 0, 0.6, s * length * 0.34, '#0d0e11')))] : [box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); floor.position.y = lift; floor.userData.ours = true; body.add(floor);
+  return { ...base, wheels: hubs, shell: scene, glass: windows || null, windows: !!open };
 }
 /** Tells glass from bodywork: nearly black, at window height, and not lying flat. `then` says what to do about it. */
 function windowed(s, toCab, [low, high], then) {
@@ -67,27 +65,29 @@ function between(geo, toCab, [low, high]) {
   for (let i = 0; i < n; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (Math.max(y[a], y[b], y[c]) > low && Math.min(y[a], y[b], y[c]) < high) keep.push(a, b, c); }
   for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(keep); return g;
 }
-/** Lets a cab be resprayed without a second texture. A texel is read as body yellow mixed towards white by its blue share, times brightness,
- *  so highlights, seams and the edges of the black checks stay as they were. Greys, glass and red lamps have no yellow in them and don't change. */
-function sprayable(cab, yellow) {
-  cab.group.updateMatrixWorld(true); const home = cab.body.matrixWorld.clone().invert(), shell = new Set(); cab.shell?.traverse((o) => { if (o.isMesh) shell.add(o); });
-  const from = new THREE.Color(yellow), shift = { value: new THREE.Color(0, 0, 0) }, mine = new Map();
+/** Lets a cab be resprayed without a second texture. A texel is read as the body colour mixed towards grey, times brightness, so highlights, seams
+ *  and the edges of the checks stay as they were. Greys, glass and lamps of another hue don't change. Also opens the windows of a cab that has them.
+ *  @param paint the model's own body colour, the one a paint replaces; without it the cab keeps what it came in */
+function sprayable(cab, paint) {
+  cab.group.updateMatrixWorld(true); const home = cab.body.matrixWorld.clone().invert(), shell = new Set(); if (cab.glass) cab.shell.traverse((o) => { if (o.isMesh) shell.add(o); });
+  const from = new THREE.Color(paint || '#ffffff'), low = Math.min(from.r, from.g, from.b), high = Math.max(from.r, from.g, from.b), hue = new THREE.Vector3(from.r - low, from.g - low, from.b - low), rich = hue.length() / high, shift = { value: new THREE.Color(0, 0, 0) }, mine = new Map();
   cab.group.traverse((o) => {
     if (!o.isMesh) return;
     const cut = shell.has(o), key = cut ? o : o.material;
     if (!mine.has(key)) {
-      const m = o.material.clone(), at = home.clone().multiply(o.matrixWorld); mine.set(key, m); m.customProgramCacheKey = () => `cab-spray ${cut}`;
+      const m = o.material.clone(), at = home.clone().multiply(o.matrixWorld); mine.set(key, m); m.customProgramCacheKey = () => `cab-spray ${cut && cab.glass} ${!!paint}`;
       m.onBeforeCompile = (s) => {
-        if (cut) windowed(s, at, cab.glass, 'if (pane) discard;');
-        s.uniforms.spray = shift; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 spray;').replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 c = diffuseColor.rgb; float r = max(c.r, 1e-4); diffuseColor.rgb = max(vec3(0.0), c + spray * r * clamp(1.0 - c.b / r, 0.0, 1.0) * smoothstep(0.22, 0.34, c.g / r)); }`);
+        if (cut) windowed(s, at, cab.glass, 'if (pane) discard;'); if (!paint) return;
+        s.uniforms.spray = shift; s.uniforms.coat = { value: new THREE.Vector4(...hue.clone().normalize(), rich) }; s.uniforms.bright = { value: high }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 spray; uniform vec4 coat; uniform float bright;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 c = diffuseColor.rgb; float top = max(max(c.r, max(c.g, c.b)), 1e-4); vec3 d = c - min(c.r, min(c.g, c.b)); float n = length(d) + 1e-5;
+  diffuseColor.rgb = max(vec3(0.), c + spray * (top / bright) * clamp(n / top / coat.w, 0., 1.) * smoothstep(.93, .975, dot(d / n, coat.xyz))); }`);
       };
     }
     o.material = mine.get(key);
   });
   // The panes themselves: the same shell again, only its glass, thin and shiny.
   for (const o of shell) {
-    const m = new THREE.MeshStandardMaterial({ map: o.material.map, transparent: true, depthWrite: false, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }), at = home.clone().multiply(o.matrixWorld); m.customProgramCacheKey = () => 'cab-glass';
+    const m = new THREE.MeshStandardMaterial({ map: o.material.map, transparent: true, depthWrite: false, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }), at = home.clone().multiply(o.matrixWorld); m.customProgramCacheKey = () => `cab-glass ${cab.glass}`;
     m.onBeforeCompile = (s) => windowed(s, at, cab.glass, 'if (!pane) discard; diffuseColor = vec4(.03, .05, .06, .3);'); mine.set(m, m);
     const pane = new THREE.Mesh(between(o.geometry, at, cab.glass), m); pane.position.copy(o.position); pane.quaternion.copy(o.quaternion); pane.scale.copy(o.scale); pane.renderOrder = 1; o.parent.add(pane);
   }
@@ -97,22 +97,31 @@ function sprayable(cab, yellow) {
   cab.scrap = () => { for (const m of mine.values()) m.dispose(); cab.group.traverse((o) => { if (o.renderOrder === 1 || o.userData.ours) o.geometry?.dispose(); }); };
   return cab;
 }
-const greybox = () => sprayable(greyboxCab(), CABS.find((c) => c.id === 'greybox').yellow);
+const greybox = () => sprayable(greyboxCab(), GREY);
+/** A listed model, fitted by its row in assets/models/index.json. */
+async function modelCab(slot, row) {
+  const cab = sprayable(await glbCab({ url: slot, front: row.front, length: row.length, wheels: 'own', windows: row.windows, open: row.open, floor: row.floor }), row.paint);
+  cab.open = !!row.open; cab.seat = row.seat ?? (row.open ? 0 : Math.max(-0.2, Math.min(0, row.sign[0] - 1.37)));   // everyone sits lower under a low roof
+  cab.back = row.back || 0; cab.dash = row.dash;
+  if (row.seats) cab.seats = row.seats.map(([x, y, z, out]) => [x, y - cab.seat, z + (row.back || 0), out]);   // one bench only: where everyone goes instead, and whether that is outside
+  if (!row.open) cab.room = (row.room ?? row.sign[0] - 0.03) - cab.seat;
+  if (row.lamps) cab.lamps = row.lamps; else if (row.width && row.deck) cab.lamps = { tail: [row.width * 0.33, Math.max(0.6, row.deck - 0.2)], head: [row.width * 0.35, 0.72] }; return cab;
+}
 export async function makeCab(def) {
   if (def?.driver) return driverCab(def.driver);
-  if (!def?.url) return greybox();
-  try { const cab = await glbCab(def); return def.yellow ? sprayable(cab, def.yellow) : cab; } catch (e) { console.warn(`[fare-frenzy] cab "${def.id}" could not be loaded, using the greybox cab: ${e.message}`); return greybox(); }
+  if (!def?.url && !def?.slot) return greybox();
+  try { if (def.url) return await glbCab(def); const row = await modelRow(def.slot); if (!row) throw new Error('not delivered yet'); return await modelCab(def.slot, row); } catch (e) { console.warn(`[fare-frenzy] cab "${def.id}" could not be loaded, using the greybox cab: ${e.message}`); return greybox(); }
 }
 
 /** Puts a driver's sign, party piece and door decal on a model. The decal is a copy of the door's own triangles, so it follows the panel. */
-function dress(cab, design, { sign: [top, z, deep], door: [dz, dy, size] }) {
+function dress(cab, design, { sign: [top, z, deep], door: [dz, dy, size], piece, width = 1.88 }) {
   const extra = new THREE.Group(), p = [], uv = [], [A, B, C, N] = Array.from({ length: 4 }, () => new THREE.Vector3());
-  extra.add(roofSign(design, top, z, 0.9, deep)); const more = extras(design, { top, W: 0.94, L: -cab.tail * 2 }); if (more) extra.add(more);
-  cab.shell?.traverse((o) => {
-    if (!o.isMesh || o.renderOrder) return; const at = cab.at.clone().multiply(o.matrixWorld), g = o.geometry, ix = g.index, v = g.attributes.position;
+  extra.add(roofSign(design, top, z, 0.9, deep)); const more = piece && extras(design, { ...bodyOf(design.bodyStyle), top, W: width / 2, L: -cab.tail * 2 }); if (more) extra.add(more);
+  cab.shell.traverse((o) => {
+    if (!o.isMesh || o.renderOrder) return; const at = cab.at.clone().multiply(o.matrixWorld), g = o.geometry, ix = g.index, v = g.attributes.position, side = width * 0.32;
     for (let i = 0; i < ix.count; i += 3) {
       [A, B, C].forEach((q, k) => q.fromBufferAttribute(v, ix.getX(i + k)).applyMatrix4(at)); N.crossVectors(B.clone().sub(A), C.clone().sub(A)).normalize(); const x = (A.x + B.x + C.x) / 3, s = Math.sign(x);
-      if (Math.abs(N.x) < 0.5 || Math.abs(x) < 0.6 || Math.min(A.z, B.z, C.z) > dz + size / 2 || Math.max(A.z, B.z, C.z) < dz - size / 2 || Math.min(A.y, B.y, C.y) > dy + size / 2) continue;
+      if (Math.abs(N.x) < 0.5 || Math.abs(x) < side || Math.min(A.z, B.z, C.z) > dz + size / 2 || Math.max(A.z, B.z, C.z) < dz - size / 2 || Math.min(A.y, B.y, C.y) > dy + size / 2) continue;
       for (const q of [A, B, C]) { p.push(q.x + s * 0.008, q.y, q.z); uv.push((q.z - dz) / size + 0.5, (q.y - dy) / size + 0.5); }
     }
   });
@@ -120,12 +129,10 @@ function dress(cab, design, { sign: [top, z, deep], door: [dz, dy, size] }) {
   extra.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: roundel(design), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.45, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide })));
   cab.body.add(extra); const bare = cab.scrap; cab.scrap = () => { bare?.(); scrap(extra); }; const spray = cab.spray; cab.spray = (color) => spray(color || design.primary); return cab;
 }
-/** Drivers whose cab is a real model, by driver id. Everyone else drives a body made in code (bodies.js) from their `cab` in the content.
- *  To swap one in: build it with tools/build-models.py, add a row to CABS and name it here. `sign`: roof height, how far
- *  forward the driver's sign stands and how deep it is (this one covers the model's own). `door`: how far forward, how high and how wide the first decal goes. */
-export const OWN_MODEL = { pippa: { cab: 'yellow', sign: [1.39, -0.06, 0.42], door: [0.24, 0.66, 0.6] } };
 export const cabFor = (driver) => ({ id: `driver-${driver.id}`, driver });
+/** A driver's own cab: the model the content names (`cab.model`), if it has been delivered, in their colours and with their sign and door plates.
+ *  Until then, or if it won't load, the body made in code from the same `cab` (bodies.js). */
 export async function driverCab({ id, cab: design }) {
-  const own = Object.hasOwn(OWN_MODEL, id) && OWN_MODEL[id], row = own && CABS.find((c) => c.id === own.cab); if (!row) return builtCab(design);
-  const cab = await makeCab(row); return own.sign ? dress(cab, design, own) : cab;
+  const slot = slotOf('cab', design.model), row = await modelRow(slot); if (!row) return builtCab(design);
+  try { return dress(await modelCab(slot, row), design, row); } catch (e) { console.warn(`[fare-frenzy] ${id}'s ${slot} could not be used, building the cab instead: ${e.message}`); return builtCab(design); }
 }

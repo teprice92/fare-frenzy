@@ -25,6 +25,7 @@ export async function loadMaps(load = () => import('../content/index.js')) {
     const m = await load(), list = Array.isArray(m.maps) && m.maps.length ? m.maps : null;
     const add = (b, id) => { try { const ok = bundle(b, id); if (out.some((o) => plain(o.id) === plain(ok.id))) throw new Error('its id is taken'); out.push(ok); } catch (e) { console.warn(`[fare-frenzy] map ${id ?? '?'} left out: ${e.message}`); } };
     for (const b of list || []) add(b, b?.id);
+    for (const b of out) if (m.passengerModels && Object.hasOwn(m.passengerModels, b.id)) b.people = m.passengerModels[b.id];      // which model each kind of rider wears here; looks only (riders.js)
     if (!out.length) add({ ...m, validateContent: () => m.validateContent?.(m.city, m.passengers, m.traffic) }, 'kiteBay');   // content with a single map, or whose list is broken
   } catch (e) { console.warn(`[fare-frenzy] src/content not used: ${e.message}`); }
   if (!out.length) { if (load) console.warn('[fare-frenzy] playing the built-in map'); out.push(BUILT_IN); }
