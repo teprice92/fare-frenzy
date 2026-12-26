@@ -6,6 +6,8 @@ import { progression as BUILT_IN } from './defaults.js';
 export const SAVE_KEY = 'ff-career-1';
 /** What a rank can ask for. The names are the same in the rank rows, in the save and here. */
 export const STATS = ['shifts', 'earningsCents', 'deliveries'];
+/** Id of a cab's own colours, as opposed to a paint from the content. */
+export const HOUSE = 'house';
 const HEX = /^#[a-f0-9]{6}$/i;
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const need = (ok, what) => { if (!ok) throw new Error(what); };
@@ -43,20 +45,23 @@ export function tallyUp(t, e) {
 }
 
 // ---- the save ----
+/** `driver` and `coats` (paint id by driver id) are only there once a driver has been chosen or painted. `paint` is the one-cab choice from before v0.9. */
 const fresh = () => ({ shifts: 0, earningsCents: 0, deliveries: 0, bestShiftCents: 0, paint: null });
 /** A usable save from anything at all. A bad field costs only itself. */
 export function clean(raw) {
   const out = fresh(); if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const k of [...STATS, 'bestShiftCents']) if (count(raw[k])) out[k] = raw[k];
-  if (typeof raw.paint === 'string') out.paint = raw.paint;
+  if (typeof raw.paint === 'string') out.paint = raw.paint; if (typeof raw.driver === 'string') out.driver = raw.driver;
+  if (raw.coats && typeof raw.coats === 'object' && !Array.isArray(raw.coats)) out.coats = Object.fromEntries(Object.entries(raw.coats).filter(([, v]) => typeof v === 'string'));
   return out;
 }
 
 export class Career {
   /** @param storage localStorage or alike; null or one that throws keeps the career in memory
-   *  @param readOnly start from the save but never write it (test runs) */
-  constructor(progression, storage = null, { readOnly = false } = {}) {
-    Object.assign(this, progression); this.storage = storage; this.readOnly = readOnly; this.stats = fresh(); this.stored = true; this.load();
+   *  @param readOnly start from the save but never write it (test runs)
+   *  @param drivers the roster; without one there is a single cab and only `paints` */
+  constructor(progression, storage = null, { readOnly = false, drivers = [] } = {}) {
+    Object.assign(this, progression); this.drivers = drivers; this.houses = new Map(drivers.map((d) => [d, { id: HOUSE, name: 'House Colors', color: d.cab.primary, rankId: this.ranks[0].id }])); this.storage = storage; this.readOnly = readOnly; this.stats = fresh(); this.stored = true; this.load();
   }
   /** Read again before every change, so a second tab's shifts aren't lost. After a failed write, memory is the better copy. */
   load() {
@@ -80,10 +85,17 @@ export class Career {
   get next() { return this.after(this.rank); }
   rankOf(paint) { return this.ranks.find((r) => r.id === paint.rankId); }
   unlocked(paint) { return this.ranks.indexOf(this.rankOf(paint)) <= this.ranks.indexOf(this.rank); }
+  /** Who drives: the saved driver if they are still on the roster, else the first. Null without a roster. */
+  get driver() { return this.drivers.find((d) => d.id === this.stats.driver) || this.drivers[0] || null; }
+  setDriver(driver) { this.load(); this.stats.driver = driver.id; this.save(); }
+  /** What this driver's cab can wear: their own colours first, then the paints licenses open. */
+  get wardrobe() { const { driver } = this; return driver ? [this.houses.get(driver), ...this.paints] : this.paints; }
+  /** The paint a driver last chose. Someone who painted the only cab there was before v0.9 finds it on the first driver's. */
+  coatOf(driver) { const { coats, paint } = this.stats; return !driver ? paint : coats && Object.hasOwn(coats, driver.id) ? coats[driver.id] : driver === this.drivers[0] ? paint : null; }
   /** The paint on the cab: the saved one if it exists and is open, else the first. */
-  get paint() { const p = this.paints.find((o) => o.id === this.stats.paint); return p && this.unlocked(p) ? p : this.paints[0]; }
-  setPaint(paint) { this.load(); if (!this.unlocked(paint)) return false; this.stats.paint = paint.id; this.save(); return true; }
-  cyclePaint(d) { const open = this.paints.filter((p) => this.unlocked(p)), i = open.indexOf(this.paint); this.setPaint(open[(i + d + open.length) % open.length]); }
+  get paint() { const all = this.wardrobe, id = this.coatOf(this.driver), p = all.find((o) => o.id === id); return p && this.unlocked(p) ? p : all[0]; }
+  setPaint(paint) { this.load(); if (!this.unlocked(paint)) return false; const { driver } = this; if (driver) this.stats.coats = { ...this.stats.coats, [driver.id]: paint.id }; else this.stats.paint = paint.id; this.save(); return true; }
+  cyclePaint(d) { const open = this.wardrobe.filter((p) => this.unlocked(p)), i = open.indexOf(this.paint); this.setPaint(open[(i + d + open.length) % open.length]); }
 
   /** How far along the way to the next rank: one entry per stat, or an empty list at the top. `had` is before this shift. */
   progress(before = this.stats) {

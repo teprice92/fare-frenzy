@@ -6,22 +6,26 @@ import { Audio, VOLUMES } from './audio.js';
 import { known } from './audioBank.js';
 import { Bot } from './bot.js';
 import { Cabin } from './cabin.js';
-import { CABS, makeCab } from './cabs.js';
-import { Career, newTally, tallyUp } from './career.js';
+import { CABS, cabFor, makeCab } from './cabs.js';
+import { Career, HOUSE, newTally, tallyUp } from './career.js';
 import { Chase } from './camera.js';
 import { CityView } from './cityView.js';
 import { BUILT_IN, findMap } from './content.js';
+import { driverCard, driverRow } from './driverView.js';
 import { Fx } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { newLean, stepLean } from './lean.js';
 import { careerLine, chip, esc, licenseStrip, paintRow, results } from './licenseView.js';
+import { masthead } from './logo.js';
 import { THEMES } from './look.js';
 import { mapCard } from './mapCard.js';
 import { cash, dollars } from './money.js';
 import { tubesOf } from './neon.js';
 import { Post, TONE } from './post.js';
+import { cabbie, findDriver } from './roster.js';
 import { HARD } from './shift.js';
+import { PARKED, Showroom } from './showroom.js';
 import { DT, IDLE, Sim } from './sim.js';
 import { clamp, damp, wrap } from './util.js';
 import { VERSION } from './version.js';
@@ -30,8 +34,9 @@ const $ = (s) => document.querySelector(s);
 
 export class Game {
   /** @param maps content bundles from loadMaps(), in menu order
-   *  @param progression ranks and paints from loadProgression() */
-  constructor(maps, progression, opts = {}) {
+   *  @param progression ranks and paints from loadProgression()
+   *  @param drivers the roster from loadDrivers() */
+  constructor(maps, progression, drivers, opts = {}) {
     this.maps = [...maps]; this.opts = opts; this.state = 'title'; this.time = 0; this.acc = 0; this.sel = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); $('#stage').append(r.domElement);
     r.shadowMap.enabled = opts.shadows !== false; r.shadowMap.type = THREE.PCFSoftShadowMap; this.ratio = Math.min(devicePixelRatio || 1, 1.75);
@@ -40,17 +45,18 @@ export class Game {
     s.add(this.air = new THREE.HemisphereLight('#ffffff', '#ffffff', 1.7)); const sun = this.sun = new THREE.DirectionalLight('#ffffff', 2.9);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 420 }); sun.shadow.normalBias = 0.3; s.add(sun, sun.target);
     this.chase = new Chase(); s.add(this.chase.cam); this.fx = new Fx(s, this.chase.cam);
-    this.audio = new Audio({ recorded: opts.sounds !== 'synth' }); this.input = new Input((k, e) => this.tap(k, e), $('#touch')); this.pose = {}; this.lean = newLean(); this.cabin = new Cabin();
+    this.audio = new Audio({ recorded: opts.sounds !== 'synth' }); this.input = new Input((k, e) => this.tap(k, e), $('#touch')); this.pose = {}; this.lean = newLean();
+    // Test runs (a bot, a clock of their own) show the career but never add to it.
+    let store = null; try { store = localStorage; } catch { /* blocked */ }
+    this.career = new Career(progression, store, { readOnly: !!opts.bot || !!opts.clock, drivers }); this.tryPaint = progression.paints.find((o) => o.id === opts.paint) || null;
+    if (opts.driver) { const d = findDriver(drivers, opts.driver); if (d) this.career.setDriver(d); else console.warn(`[fare-frenzy] no driver called ${opts.driver}`); }
+    this.cabin = new Cabin(cabbie(this.career.driver)); this.showroom = new Showroom(r);
     // The map asked for, then the last one played, then the rest in menu order, then the built-in one: the first that builds.
     let last = null; try { last = localStorage.getItem('ff-map'); } catch { /* private mode */ }
     if (opts.map && !findMap(maps, opts.map)) console.warn(`[fare-frenzy] no map called ${opts.map}`);
     const first = [findMap(maps, opts.map), findMap(maps, last), ...maps, BUILT_IN].filter(Boolean);
     if (!first.some((m) => this.setMap(m))) throw new Error('no map could be built');
-    // Test runs (a bot, a clock of their own) show the career but never add to it.
-    let store = null; try { store = localStorage; } catch { /* blocked */ }
-    this.career = new Career(progression, store, { readOnly: !!opts.bot || !!opts.clock }); this.tryPaint = progression.paints.find((o) => o.id === opts.paint) || null;
-    let saved = null; try { saved = localStorage.getItem('ff-cab-3'); } catch { /* private mode */ }
-    this.cabId = opts.cab || saved || CABS[0].id; this.cabReady = this.setCab(CABS.find((c) => c.id === this.cabId) || CABS[0]);
+    this.cabReady = this.setCab(CABS.find((c) => c.id === opts.cab) || cabFor(this.career.driver));
     addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
     for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => this.audio.start());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.tap('blur'); this.audio.sleep(document.hidden); });
@@ -102,20 +108,30 @@ export class Game {
 
   // ---- cab model ----
   async setCab(def) {
-    const n = (this.cabTurn = (this.cabTurn || 0) + 1), cab = await makeCab(def); if (n !== this.cabTurn) return;
-    if (this.cab) { this.scene.remove(this.cab.group); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.cabId = def.id; this.scene.add(cab.group); this.cabin.attach(cab);
+    const n = (this.cabTurn = (this.cabTurn || 0) + 1), cab = await makeCab(def); if (n !== this.cabTurn) { cab.scrap?.(); return; }
+    this.cabin.attach(cab); if (this.cab) { const { group, flames, brakes, eyes } = this.cab; for (const m of [...flames, ...brakes, ...eyes]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } group.removeFromParent(); this.cab.scrap?.(); } this.cab = cab; this.spray(); this.park();
+    const { tail: [tx, ty, tw = 0.42, th = 0.17] = [0.62, 0.8], head: [hx, hy] = [0.66, 0.72] } = cab.lamps || {};
     cab.flames = [-0.45, 0.45].map((x) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe0ff').multiplyScalar(2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(x, 0.42, cab.tail); m.visible = false; cab.body.add(m); return m; });
-    cab.brakes = [-0.62, 0.62].map((x) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.17).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1a10').multiplyScalar(3), transparent: true, opacity: 0.8, depthWrite: false })); m.position.set(x, 0.8, cab.tail - 0.03); m.visible = false; cab.body.add(m); return m; });
-    cab.eyes = [-0.66, 0.66].map((x) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.15, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0cf').multiplyScalar(3), depthWrite: false })); m.position.set(x, 0.72, -cab.tail + 0.04); m.visible = false; cab.body.add(m); return m; });
+    cab.brakes = [-tx, tx].map((x) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(tw, th).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1a10').multiplyScalar(3), transparent: true, opacity: 0.8, depthWrite: false })); m.position.set(x, ty, cab.tail - 0.03); m.visible = false; cab.body.add(m); return m; });
+    cab.eyes = [-hx, hx].map((x) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.15, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0cf').multiplyScalar(3), depthWrite: false })); m.position.set(x, hy, -cab.tail + 0.04); m.visible = false; cab.body.add(m); return m; });
   }
-  /** Colour the cab: the garage row being looked at, else `?paint=`, else the driver's own. The first paint is the model as it came. */
-  spray() { const { career } = this, p = (this.state === 'garage' && career.paints[this.sel]) || this.tryPaint || career.paint; this.cab?.spray?.(p === career.paints[0] ? null : p.color); }
+  /** Colour the cab: the garage row being looked at, else `?paint=`, else what the driver has on. House colours are the cab as it came. */
+  spray() { const { career } = this, p = (this.state === 'garage' && career.wardrobe[this.sel - 1]) || this.tryPaint || career.paint; this.cab?.spray?.(p.id === HOUSE ? null : p.color); }
+  /** The cab stands in the showroom while someone is choosing, and on the street otherwise. */
+  get choosing() { return this.state === 'drivers' || this.state === 'garage'; }
+  park() { const at = this.choosing ? this.showroom.scene : this.scene; if (this.cab && this.cab.group.parent !== at) at.add(this.cab.group); this.showroom.cast(this.state === 'drivers' ? this.career.driver : null); this.cabin.driver.group.visible = this.state !== 'drivers'; }
+  /** Another cabbie, in their own cab. */
+  hire(driver) { if (!driver || driver === this.career.driver) return; this.tryPaint = null; this.career.setDriver(driver); this.cabin.hire(cabbie(driver)); this.cabReady = this.setCab(cabFor(driver)); this.menu(); }
+  cycleDriver(d) { const { drivers, driver } = this.career; this.audio.play('menu-move'); this.hire(drivers[(drivers.indexOf(driver) + d + drivers.length) % drivers.length]); }
+  /** Pick a cabbie, then drive. */
+  pickDriver(mode) { this.career.load(); this.next = mode; this.from = this.state; this.state = 'drivers'; this.menu(true); }
+  leaveDrivers() { if (this.from === 'title') this.back('title', this.next === 'free' ? 'FREE' : 'START'); else this.toTitle(); }
   usePaint(p) { if (this.career.setPaint(p)) { this.tryPaint = null; this.audio.play('menu-select'); } else this.audio.play('menu-move'); this.menu(); }
   cyclePaint(d) { this.tryPaint = null; this.career.cyclePaint(d); this.menu(); }
-  /** Behind the title, the garage and the title's sound screen the bot drives. Behind the pause menu, and its sound screen, everything holds still. */
-  get idle() { return this.state === 'title' || this.state === 'garage' || (this.state === 'sound' && this.behind === 'title'); }
+  /** Behind the title and its sound screen the bot drives; the driver and garage screens have a room of their own. Behind the pause menu, and its sound screen, everything holds still. */
+  get idle() { return this.state === 'title' || this.choosing || (this.state === 'sound' && this.behind === 'title'); }
   get held() { return this.state === 'pause' || (this.state === 'sound' && this.behind === 'pause'); }
-  garage() { this.career.load(); this.state = 'garage'; this.menu(true); this.sel = Math.max(0, this.career.paints.indexOf(this.career.paint)); this.menu(); }
+  garage() { this.career.load(); this.state = 'garage'; this.menu(true); this.sel = 1 + this.career.wardrobe.indexOf(this.career.paint); this.menu(); }
   leaveGarage() { this.back('title', 'GARAGE'); }
   /** Return to a menu with the row we came from selected. */
   back(state, row) { this.state = state; this.menu(true); this.sel = Math.max(0, this.items().findIndex(([t]) => t.startsWith(row))); this.menu(); }
@@ -123,7 +139,6 @@ export class Game {
   leaveSound() { this.back(this.behind, 'SOUND'); }
   /** Louder or quieter by a tenth, with something to judge it by. */
   volume(k, d) { const { audio } = this; if (audio.muted) audio.mute(false); audio.setLevel(k, audio.level[k] + d / 10); audio.play(k === 'effects' ? 'pickup' : 'menu-move'); if (k === 'voices') audio.say(this.content.passengers[Math.floor(Math.random() * this.content.passengers.length)], 'thrilled'); this.menu(); }
-  cycleCab(d) { const i = (CABS.findIndex((c) => c.id === this.cabId) + d + CABS.length) % CABS.length; this.cabId = CABS[i].id; try { localStorage.setItem('ff-cab-3', this.cabId); } catch { /* private mode */ } this.setCab(CABS[i]); this.menu(); }
   /** Drop a .glb on the window to try it as the cab, or a sound named after its slot (docs/AUDIO-ASSETS.md) to hear it in place. */
   dropModels() {
     addEventListener('dragover', (e) => e.preventDefault());
@@ -139,29 +154,31 @@ export class Game {
   }
   toTitle() { this.state = 'title'; this.audio.scene(this.content.id, true); this.sim = new Sim(this.content, { seed: this.seed(), free: true, city: this.city }); this.actors.dispose(); this.actors = this.cast(); this.bot = new Bot(this.sim); this.chase.reset(); this.menu(); }
   items() {
-    if (this.state === 'title') return [['START SHIFT', () => this.begin('shift')], ['FREE DRIVE', () => this.begin('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.paint.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)], ['SOUND', () => this.soundScreen()]];
-    if (this.state === 'garage') return [...this.career.paints.map((p) => [paintRow(this.career, p), () => this.usePaint(p), null, null, `paint${this.career.unlocked(p) ? '' : ' locked'}${this.career.paint === p ? ' on' : ''}`]),
-      [`MODEL: ${(CABS.find((c) => c.id === this.cabId)?.name || 'Custom').toUpperCase()}`, () => this.cycleCab(1), (d) => this.cycleCab(d)], ['BACK', () => this.leaveGarage()]];
+    if (this.state === 'title') return [['START SHIFT', () => this.pickDriver('shift')], ['FREE DRIVE', () => this.pickDriver('free')], ...(this.maps.length > 1 ? [['MAP', () => this.cycleMap(1), (d) => this.cycleMap(d), this.maps]] : []), [`GARAGE<span class="now">${chip(this.career.paint)}${esc(this.career.driver.name)}</span>`, () => this.garage(), (d) => this.cyclePaint(d)], ['SOUND', () => this.soundScreen()]];
+    if (this.state === 'garage') return [[`DRIVER<span class="now">${esc(this.career.driver.name)}</span>`, () => this.cycleDriver(1), (d) => this.cycleDriver(d)], ...this.career.wardrobe.map((p) => [paintRow(this.career, p), () => this.usePaint(p), null, null, `paint${this.career.unlocked(p) ? '' : ' locked'}${this.career.paint === p ? ' on' : ''}`]),
+      ['BACK', () => this.leaveGarage()]];
+    if (this.state === 'drivers') return [['', () => this.begin(this.next), (d) => this.cycleDriver(d), null, 'cast'], [this.next === 'free' ? 'FREE DRIVE' : 'START SHIFT', () => this.begin(this.next)], ['BACK', () => this.leaveDrivers()]];
     if (this.state === 'pause') return [['RESUME', () => this.pause(false)], ['RESTART', () => this.begin(this.mode)], ['SOUND', () => this.soundScreen()], ['QUIT TO TITLE', () => this.toTitle()]];
     if (this.state === 'sound') { const { audio, input } = this, on = () => { audio.mute(); this.menu(); }, buzz = () => { input.setBuzz(!input.buzz); input.pattern('delivery'); this.menu(); };
       return [[`ALL SOUND<span class="now">${audio.muted ? 'OFF' : 'ON'}</span>`, on, on], ...VOLUMES.map((k) => { const v = audio.level[k], step = (d) => this.volume(k, d); return [`${k.toUpperCase()}<span class="now level" role="img" aria-label="${v * 10} of 10">${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(v * 10) ? 'on' : ''}"></i>`).join('')}</span>`, (e) => step(e?.clientX && e.clientX < e.currentTarget.getBoundingClientRect().left + e.currentTarget.offsetWidth / 2 ? -1 : e?.clientX ? 1 : v >= 1 ? -10 : 1), step]; }), [`RUMBLE<span class="now">${input.buzz ? 'ON' : 'OFF'}</span>`, buzz, buzz], ['BACK', () => this.leaveSound()]]; }
-    if (this.state === 'over') return [['DRIVE AGAIN', () => this.begin('shift')], ...(this.report?.paints || []).filter((p) => p !== this.career.paint).map((p) => [`PAINT IT ${esc(p.name).toUpperCase()}`, () => { this.sel = 0; this.usePaint(p); }]), ['TITLE', () => this.toTitle()]];
+    if (this.state === 'over') return [['DRIVE AGAIN', () => this.begin('shift')], ['CHANGE DRIVER', () => this.pickDriver('shift')], ...(this.report?.paints || []).filter((p) => p !== this.career.paint).map((p) => [`PAINT IT ${esc(p.name).toUpperCase()}`, () => { this.sel = 0; this.usePaint(p); }]), ['TITLE', () => this.toTitle()]];
     return [];
   }
   menu(reset = false) {
     const m = $('#menu'), { state } = this; document.body.dataset.state = state; if (m.dataset.state !== state) reset = true; m.dataset.state = state; if (reset) this.sel = 0;
-    const items = this.items(), list = `<nav class="items">${items.map(([t, , , maps, cls = ''], i) => (maps ? this.mapRow(maps, i) : `<button data-i="${i}" class="${cls}${i === this.sel ? ' sel' : ''}">${t}</button>`)).join('')}</nav>`;
+    const items = this.items(), list = `<nav class="items">${items.map(([t, , , maps, cls = ''], i) => (maps ? this.mapRow(maps, i) : cls === 'cast' ? driverRow(this.career.drivers, this.career.driver, (d) => this.showroom.portrait(d), i === this.sel) : `<button data-i="${i}" class="${cls}${i === this.sel ? ' sel' : ''}">${t}</button>`)).join('')}</nav>`;
     const keys = this.input.offered ? '<p class="keys">Slide the left side to steer. Hold BRAKE while steering at speed, or DRIFT, to slide.</p>' : `<dl class="keys">${[['Drive', 'W S / ↑ ↓', 'RT LT'], ['Steer', 'A D / ← →', 'Left stick'], ['Drift', 'Brake + steer, or Space', 'LT + steer, or B'], ['Boost', 'Shift', 'X or RB'], ['Hop', 'E', 'A or LB'], ['Reset / pause', 'R / Esc', 'View / Menu']].map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}</dd><dd>${c}</dd></div>`).join('')}</dl>`;
     const badge = `<div class="version">v${VERSION}</div>`;
-    if (state === 'title') m.innerHTML = `<section class="title"><h1><span>FARE</span><span>FRENZY</span></h1>${licenseStrip(this.career)}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
+    if (state === 'title') m.innerHTML = `<section class="title">${masthead(licenseStrip(this.career))}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
     else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${list}${keys}</section>${badge}`;
     else if (state === 'sound') m.innerHTML = `<section class="panel sound"><h2>SOUND</h2>${list}${this.input.offered ? '<p class="keys">Tap the left half of a row for less, the right half for more.</p>' : '<p class="keys">Left and right change the level. M switches all sound off and on.</p>'}</section>${badge}`;
+    else if (state === 'drivers') m.innerHTML = `<section class="title garage drivers"><h2>PICK YOUR CABBIE</h2>${list.replace('</div><button', `</div>${driverCard(this.career.driver, this.maps)}<button`)}</section>${badge}`;
     else if (state === 'garage') m.innerHTML = `<section class="title garage"><h2>GARAGE</h2>${licenseStrip(this.career)}<p class="tag">${careerLine(this.career)}</p>${list}</section>${badge}`;
     else if (state === 'over') { const { shift } = this.sim; m.innerHTML = `<section class="panel over">${results({ shift, tally: this.tally, report: this.report, grade: this.content.license(shift.total), unfinished: this.unfinished, saved: this.career.stored })}${list}</section>${badge}`; }
     else m.innerHTML = '';
-    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else { this.sel = +b.dataset.i; if (state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](e); } b.blur(); }));
+    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else if (b.dataset.driver) { this.sel = 0; this.audio.play('menu-move'); this.hire(findDriver(this.career.drivers, b.dataset.driver)); } else { this.sel = +b.dataset.i; if (state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](e); } b.blur(); }));
     if (state === 'garage' || state === 'over') m.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
-    this.spray();
+    this.park(); this.spray();
   }
   /** One picture per map. Click one, or left and right on the row. */
   mapRow(maps, i) { return `<div class="maps${i === this.sel ? ' sel' : ''}${maps.length > 3 ? ' many' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
@@ -173,7 +190,7 @@ export class Game {
     if (k === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); return; }
     if (k === 'blur') { this.pause(true); return; }
     if (this.state === 'drive') { if (k === 'pause') this.pause(true); else if (k === 'reset') { this.sim.rescue(); this.chase.reset(); } return; }
-    if (k === 'pause' || k === 'back') { if (this.state === 'garage') this.leaveGarage(); else if (this.state === 'sound') this.leaveSound(); else this.pause(false); return; }
+    if (k === 'pause' || k === 'back') { if (this.state === 'garage') this.leaveGarage(); else if (this.state === 'drivers') this.leaveDrivers(); else if (this.state === 'sound') this.leaveSound(); else this.pause(false); return; }
     const items = this.items(); if (!items.length || (this.state === 'over' && this.overAt > this.time - 0.8)) return;
     if (k === 'ok') { e?.preventDefault?.(); if (this.state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](); }
     else if (k === 'up' || k === 'down') { this.sel = (this.sel + (k === 'up' ? -1 : 1) + items.length) % items.length; this.menu(); this.audio.play('menu-move'); }
@@ -194,7 +211,7 @@ export class Game {
   }
   /** Advance and draw. Tests call this directly with `manual` set. */
   frame(dt) {
-    this.input.poll(dt, this.state === 'drive'); const running = !this.held, drive = this.state === 'drive'; let inp = IDLE;
+    this.input.poll(dt, this.state === 'drive'); if (this.choosing) { this.show(dt); return; } const running = !this.held, drive = this.state === 'drive'; let inp = IDLE;
     if (running) {
       this.time += dt; this.acc += dt;
       while (this.acc >= DT) {
@@ -205,6 +222,12 @@ export class Game {
       }
     }
     this.draw(running ? dt : 0, inp);
+  }
+
+  /** The driver and garage screens. The street waits, undrawn. */
+  show(dt) {
+    this.time += dt; const w = innerWidth, h = innerHeight, narrow = w <= 700, m = $('#menu > section')?.getBoundingClientRect(); this.showroom.update(dt, this.cab, { width: w, height: h, left: narrow ? 0 : m?.right || 0, below: narrow ? h - (m?.top || h) : 0 });
+    this.cabin.update(dt, PARKED, this.time); this.audio.update(PARKED, IDLE, false, false, dt); this.post.render(this.showroom.scene, this.showroom.cam);
   }
 
   event(e) {
@@ -254,12 +277,11 @@ export class Game {
       const back = 1.7 + Math.random() * car.speed * dt, out = o * (0.85 + Math.random() * 0.3), r = () => (Math.random() - 0.5) * 3;
       fx.emit({ x: p.x - s * back - c * out, y: p.y + 0.12, z: p.z - c * back + s * out, vx: car.vx * 0.5 + r(), vz: car.vz * 0.5 + r(), vy: 1 + Math.random() * 2.6, fall: 9, life: 0.2 + Math.random() * 0.2, size: 0.1 + Math.random() * 0.14, grow: 1.4, r: 0.72, g: 0.82, b: 0.95, a: 0.055 });
     }
-    const garage = this.state === 'garage';
-    this.orbit = this.state === 'title' ? Math.sin(this.time * 0.17) * 0.9 : garage ? 2.5 + Math.sin(this.time * 0.25) * 0.5 : 0;   // the garage shows the nose and a flank
+    this.orbit = this.state === 'title' ? Math.sin(this.time * 0.17) * 0.9 : 0;
     this.chase.update(p, car, city, dt || 1e-4, this.orbit);
-    // Keep the cab clear of the panel: beside it, or above it on a narrow screen.
-    const cam = this.chase.cam, w = innerWidth, h = innerHeight, side = this.idle && w > (garage ? 700 : 900) ? (garage ? 298 / w : 0.22) : 0, up = garage && !side ? 0.3 : 0;
-    if (side || up) cam.setViewOffset(w, h, -w * side, h * up, w, h); else if (cam.view?.enabled) cam.clearViewOffset();
+    // Keep the cab clear of the panel beside it.
+    const cam = this.chase.cam, w = innerWidth, h = innerHeight, side = this.idle && w > 900 ? 0.22 : 0;
+    if (side) cam.setViewOffset(w, h, -w * side, 0, w, h); else if (cam.view?.enabled) cam.clearViewOffset();
     const light = this.sun, gx = Math.round(p.x / 4) * 4, gz = Math.round(p.z / 4) * 4;
     light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(SUN);
     if (this.night) {

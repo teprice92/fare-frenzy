@@ -63,3 +63,6 @@ const ranks = [['rookie', 'Trainee', 0, 0, 0], ['curb', 'Cabbie', 1, 5000, 1], [
 const paints = [['yellow', 'Yellow', '#ffcc19'], ['aqua', 'Aqua', '#25e5ff'], ['coral', 'Coral', '#ff7558'], ['lime', 'Lime', '#93f53a'], ['pink', 'Pink', '#ff79cf'], ['violet', 'Violet', '#bd9aff']]
   .map(([id, name, color], i) => ({ id, name, color, rankId: ranks[i].id }));
 export const progression = { ranks, paints, copy: { nearMiss: 'Nearly there: {rank}.', nextRank: 'Next license: {rank}.', maxRank: 'Top license.' } };
+/** One cabbie for when the content has no roster (roster.js). */
+export const drivers = [{ id: 'cabbie', name: 'Sam Meter', personality: 'Knows a shortcut', bio: 'Sam has driven this town for years and still waves at every crossing.', homeMap: null,
+  cab: { bodyStyle: 'sedan', primary: '#ffc21a', secondary: '#1b1d24', accent: '#fff4c4', roofSign: 'TAXI', decals: ['checks', 'stripe'] } }];

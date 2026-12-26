@@ -20,6 +20,7 @@
   <div id="boot" role="status">Loading</div>
   <noscript>Fare Frenzy needs JavaScript.</noscript>
   <script>if (location.protocol === 'file:') document.getElementById('boot').textContent = 'Open this through a local server, for example: python3 -m http.server';</script>
+  <script type="module">import { bootLogo } from './src/engine/logo.js'; bootLogo(document.getElementById('boot'));</script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

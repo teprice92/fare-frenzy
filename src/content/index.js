@@ -1,3 +1,5 @@
+import { drivers, driverStatBounds } from './drivers.js'
+export * from './drivers.js'
 import { districts } from './polish.js'
 export { titleTheme, stingers, drivingSounds } from './polish.js'
 import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
@@ -39,6 +41,7 @@ function validateColors(record, path, colors, palettes = []) {
 export function validateContent(map = city, riders = passengers, cars = baseTraffic) {
   if (!arguments.length) {
     validateProgression()
+    validateDrivers()
     unique(maps, m => m.id)
     for (const entry of maps) entry.validateContent()
     return true
@@ -220,5 +223,33 @@ export function validateProgression(ranks = licenseRanks, paints = cabColors, co
     check(label(line) && (key === 'maxRank' || line.includes('{rank}')) &&
       !/[{}]/.test(key === 'maxRank' ? line : line.replace('{rank}', '')), 'Invalid results copy')
   }
+  return true
+}
+
+const decalStyles = ['wave', 'checks', 'stripe', 'flame', 'sun', 'stars', 'hearts', 'bolt', 'wings']
+
+export function validateDrivers(rows = drivers) {
+  check(Array.isArray(rows) && rows.length >= 6 && rows.length <= 8, 'Invalid driver count')
+  for (const driver of rows) {
+    check(label(driver?.id) && /^[a-z][a-z0-9-]*$/.test(driver.id) &&
+      [driver.name, driver.personality, driver.bio].every(label), 'Invalid driver profile')
+    const { id, homeMap, persona, cab, stats } = driver
+    const home = maps.find(m => m.id === homeMap)
+    check(home, 'Invalid home map for ' + id)
+    check(home.passengers.some(p => p.persona === persona), 'Invalid persona for ' + id)
+    check(maps.some(m => m.traffic.bodyStyles.includes(cab?.bodyStyle)), 'Invalid cab body for ' + id)
+    check([cab.primary, cab.secondary, cab.accent].every(hex), 'Invalid cab colors for ' + id)
+    check(label(cab.roofSign) && /^[A-Z0-9]{1,6}$/.test(cab.roofSign), 'Invalid roof sign for ' + id)
+    check(Array.isArray(cab.decals) && cab.decals.length === 2 &&
+      Array.from(cab.decals).every(d => decalStyles.includes(d)), 'Invalid decals for ' + id)
+    unique(cab.decals, d => d)
+    const { min, max, total } = driverStatBounds
+    const ratings = [stats?.speed, stats?.acceleration, stats?.handling]
+    check(ratings.every(n => Number.isInteger(n) && n >= min && n <= max) &&
+      Object.keys(stats).length === ratings.length && ratings.reduce((a, b) => a + b) === total,
+      'Invalid driver stats for ' + id)
+  }
+  unique(rows, d => d.id)
+  unique(rows, d => d.name.trim().toLowerCase())
   return true
 }

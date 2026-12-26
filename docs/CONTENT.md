@@ -1,4 +1,16 @@
-# Fare Frenzy v0.8 content
+# Fare Frenzy v0.9 content
+
+## Drivers and cabs
+
+Import `drivers`, `driverStatBounds` and `validateDrivers` from src/content/index.js. The roster is shared across maps. Use array order for selection and save the stable lowercase `id`. The first entry is a balanced fallback. Resolve an older save with `drivers.find(d => d.id === savedId) ?? drivers[0]`.
+
+- Use `name`, `personality` and `bio` for the driver card. Resolve `homeMap` against `maps[].id` for the hometown label. It has no effect on eligibility.
+- Pass the driver to `personaOf` for the existing rider voice archetype. The mapping describes delivery only. Rider scripts belong to passengers. No driver clips ship with this table.
+- Read `cab.bodyStyle` from the shared traffic vocabulary (sedan, wagon, pickup, compact, coupe, van, hatchback). Use `cab.primary` for body paint, `secondary` for roof and trim and `accent` for graphics. All three are six-digit hex colors. Keep the design intact when applying a paint override by changing only the rendered primary color.
+- `cab.roofSign` is one to six uppercase letters or digits. `cab.decals` lists two distinct motifs in door and rear panel order. Supported tokens are wave, checks, stripe, flame, sun, stars, hearts, bolt and wings.
+- `stats` holds display ratings for `speed`, `acceleration` and `handling`. Higher is stronger. Each integer runs from 1 to 5 inclusive and the three sum to 9. Read `min`, `max` and `total` from `driverStatBounds`. These ratings supply flavor only and have no physics units.
+
+Edit src/content/drivers.js and call `validateDrivers(rows)` with six to eight entries. IDs and case-insensitive trimmed names must be unique. The validator returns true or throws. Module-level `validateContent()` includes the shipped roster. Per-map validation and fare generation stay independent.
 
 ## Map selection
 

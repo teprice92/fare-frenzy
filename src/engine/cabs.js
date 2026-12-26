@@ -1,9 +1,11 @@
 // Cab models. The simulation never looks in here, so any model can be swapped in without touching the handling.
 import * as THREE from 'three';
+import { builtCab, extras, roofSign, scrap } from './bodies.js';
 import { box, merge, tint } from './geo.js';
+import { roundel } from './livery.js';
 import { loadModel } from './models.js';
 
-/** The first row is the default. Add a row to offer another cab. `front` is the model axis the bonnet points along.
+/** Models that can be driven. A driver gets one by name in OWN_MODEL below; `?cab=` puts anyone in one. `front` is the model axis the bonnet points along.
  *  `yellow`: the model's own body colour, the one a license paint replaces; leave it out and the model can't be repainted.
  *  `windows`: heights in metres between which near-black paint is glass. It is cut away so the people inside show; without it they stay out of sight.
  *  `wheels`: 'own' if the model has nodes named wheel-front-left and so on (they spin and steer), false if its wheels are part of the body, true to add ours. */
@@ -50,7 +52,7 @@ export async function glbCab({ url, front = 'z', length = 4.6, wheels = true, cl
     hub.radius = at.y; hub.position.copy(at); hub.add(spin); hub.spin = spin; group.add(hub); group.updateMatrixWorld(true); spin.attach(w); return hub;
   });
   // The model is hollow where its wheels were. A dark floor closes it off.
-  const floor = new THREE.Mesh(merge(windows ? [box(width * 0.62, 0.3, length * 0.9, 0, 0.42, 0, '#0d0e11'), ...[-1, 1].map((s) => box(width * 0.62, 0.34, length * 0.22, 0, 0.6, s * length * 0.34, '#0d0e11'))] : [box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); body.add(floor);
+  const floor = new THREE.Mesh(merge(windows ? [box(width * 0.62, 0.3, length * 0.9, 0, 0.42, 0, '#0d0e11'), ...[-1, 1].map((s) => box(width * 0.62, 0.34, length * 0.22, 0, 0.6, s * length * 0.34, '#0d0e11'))] : [box(width * 0.62, 0.34, length * 0.9, 0, 0.5, 0, '#0d0e11')]), new THREE.MeshLambertMaterial({ vertexColors: true })); floor.userData.ours = true; body.add(floor);
   return { ...base, wheels: hubs, shell: windows ? scene : null, glass: windows };
 }
 /** Tells glass from bodywork: nearly black, at window height, and not lying flat. `then` says what to do about it. */
@@ -89,14 +91,41 @@ function sprayable(cab, yellow) {
     m.onBeforeCompile = (s) => windowed(s, at, cab.glass, 'if (!pane) discard; diffuseColor = vec4(.03, .05, .06, .3);'); mine.set(m, m);
     const pane = new THREE.Mesh(between(o.geometry, at, cab.glass), m); pane.position.copy(o.position); pane.quaternion.copy(o.quaternion); pane.scale.copy(o.scale); pane.renderOrder = 1; o.parent.add(pane);
   }
-  if (shell.size) cab.windows = true;
+  if (shell.size) cab.windows = true; cab.at = home;
   /** @param color '#rrggbb', or null for the paint it came with */
   cab.spray = (color) => { if (color) { shift.value.set(color); shift.value.r -= from.r; shift.value.g -= from.g; shift.value.b -= from.b; } else shift.value.setRGB(0, 0, 0); };
-  cab.scrap = () => { for (const m of mine.values()) m.dispose(); cab.group.traverse((o) => { if (o.renderOrder === 1) o.geometry?.dispose(); }); };
+  cab.scrap = () => { for (const m of mine.values()) m.dispose(); cab.group.traverse((o) => { if (o.renderOrder === 1 || o.userData.ours) o.geometry?.dispose(); }); };
   return cab;
 }
 const greybox = () => sprayable(greyboxCab(), CABS.find((c) => c.id === 'greybox').yellow);
 export async function makeCab(def) {
+  if (def?.driver) return driverCab(def.driver);
   if (!def?.url) return greybox();
   try { const cab = await glbCab(def); return def.yellow ? sprayable(cab, def.yellow) : cab; } catch (e) { console.warn(`[fare-frenzy] cab "${def.id}" could not be loaded, using the greybox cab: ${e.message}`); return greybox(); }
+}
+
+/** Puts a driver's sign, party piece and door decal on a model. The decal is a copy of the door's own triangles, so it follows the panel. */
+function dress(cab, design, { sign: [top, z, deep], door: [dz, dy, size] }) {
+  const extra = new THREE.Group(), p = [], uv = [], [A, B, C, N] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  extra.add(roofSign(design, top, z, 0.9, deep)); const more = extras(design, { top, W: 0.94, L: -cab.tail * 2 }); if (more) extra.add(more);
+  cab.shell?.traverse((o) => {
+    if (!o.isMesh || o.renderOrder) return; const at = cab.at.clone().multiply(o.matrixWorld), g = o.geometry, ix = g.index, v = g.attributes.position;
+    for (let i = 0; i < ix.count; i += 3) {
+      [A, B, C].forEach((q, k) => q.fromBufferAttribute(v, ix.getX(i + k)).applyMatrix4(at)); N.crossVectors(B.clone().sub(A), C.clone().sub(A)).normalize(); const x = (A.x + B.x + C.x) / 3, s = Math.sign(x);
+      if (Math.abs(N.x) < 0.5 || Math.abs(x) < 0.6 || Math.min(A.z, B.z, C.z) > dz + size / 2 || Math.max(A.z, B.z, C.z) < dz - size / 2 || Math.min(A.y, B.y, C.y) > dy + size / 2) continue;
+      for (const q of [A, B, C]) { p.push(q.x + s * 0.008, q.y, q.z); uv.push((q.z - dz) / size + 0.5, (q.y - dy) / size + 0.5); }
+    }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  extra.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: roundel(design), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.45, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide })));
+  cab.body.add(extra); const bare = cab.scrap; cab.scrap = () => { bare?.(); scrap(extra); }; const spray = cab.spray; cab.spray = (color) => spray(color || design.primary); return cab;
+}
+/** Drivers whose cab is a real model, by driver id. Everyone else drives a body made in code (bodies.js) from their `cab` in the content.
+ *  To swap one in: build it with tools/build-models.py, add a row to CABS and name it here. `sign`: roof height, how far
+ *  forward the driver's sign stands and how deep it is (this one covers the model's own). `door`: how far forward, how high and how wide the first decal goes. */
+export const OWN_MODEL = { pippa: { cab: 'yellow', sign: [1.39, -0.06, 0.42], door: [0.24, 0.66, 0.6] } };
+export const cabFor = (driver) => ({ id: `driver-${driver.id}`, driver });
+export async function driverCab({ id, cab: design }) {
+  const own = Object.hasOwn(OWN_MODEL, id) && OWN_MODEL[id], row = own && CABS.find((c) => c.id === own.cab); if (!row) return builtCab(design);
+  const cab = await makeCab(row); return own.sign ? dress(cab, design, own) : cab;
 }
