@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns finished sound files into what the game ships: levelled MP3s written as base64 text, plus assets/audio/index.json.
 //   node tools/build-audio.mjs <folder> [--out assets/audio] [--dry]
-// Name each file after its slot (docs/AUDIO-ASSETS.md): engine-drive.wav, music-florence.mp3. mp3, wav, ogg, flac and m4a are read. Needs ffmpeg.
+// Name each file after its slot (docs/AUDIO-ASSETS.md, docs/DRIVER-VOICES.md): engine-drive.wav, music-florence.mp3. mp3, wav, ogg, flac and m4a are read. Needs ffmpeg.
 // Slots that are not in the folder are left as they are. To take one out: node tools/build-audio.mjs --remove music-florence
 // Optional <folder>/clips.json: { "music-florence": { "loop": [1.85, 107.4], "gain": 0.9 } }. Loop points are seconds, on the beat.
 import { execFileSync } from 'node:child_process';
@@ -16,7 +16,7 @@ const indexFile = join(out, 'index.json'), index = existsSync(indexFile) ? JSON.
 const save = () => writeFileSync(indexFile, `${JSON.stringify({ clips: Object.fromEntries(Object.entries(index.clips).sort(([a], [b]) => (a < b ? -1 : 1))) }, null, 1)}\n`);
 
 /** Loudness (LUFS), bitrate, channels and the longest file worth shipping, by kind. Short sounds are levelled by peak instead: loudness means little under half a second. */
-const KIND = [[/^music-/, { lufs: -16, rate: '112k', ch: 2, most: 240 }], [/^ambience-/, { lufs: -24, rate: '80k', ch: 2, most: 40 }], [/^voice-/, { lufs: -17, rate: '64k', ch: 1, most: 6 }], [/^(engine|tyre|boost-loop|wind)/, { lufs: -18, rate: '96k', ch: 1, most: 15 }], [/./, { peak: -1.5, rate: '80k', ch: 1, most: 5 }]];
+const KIND = [[/^music-/, { lufs: -16, rate: '112k', ch: 2, most: 240 }], [/^ambience-/, { lufs: -24, rate: '80k', ch: 2, most: 40 }], [/^(voice|driver)-/, { lufs: -17, rate: '64k', ch: 1, most: 6 }], [/^(engine|tyre|boost-loop|wind)/, { lufs: -18, rate: '96k', ch: 1, most: 15 }], [/./, { peak: -1.5, rate: '80k', ch: 1, most: 5 }]];
 
 if (gone) { if (!index.clips[gone]) stop(`${gone} is not in ${indexFile}`); rmSync(join(out, index.clips[gone].file), { force: true }); delete index.clips[gone]; save(); console.log(`removed ${gone}`); process.exit(); }
 if (!dir || !existsSync(dir)) stop('usage: node tools/build-audio.mjs <folder with sound files> [--dry]');
