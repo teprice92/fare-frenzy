@@ -21,7 +21,7 @@ const BONES = [['hips', -1, 0, 0.92], ['chest', 0, 0, 1.0], ['head', 1, 0, 1.47]
 const HIPS = 0, CHEST = 1, HEAD = 2, ARM = [3, 5], FORE = [4, 6], LEG = [7, 9], SHIN = [8, 10], SKIRT = 11, HAT = 12;
 
 function rigged(l) {
-  const { coat, skin, hair, hat, legs } = l, trim = dark(coat, 0.55), bare = l.body === 'dress', shoe = '#23222a', parts = [];
+  const { coat, skin, hair, hat, legs } = l, trim = l.trim || dark(coat, 0.55), bare = l.body === 'dress', shoe = '#23222a', parts = [];
   const on = (bone, ...list) => { for (const g of list) { const n = g.attributes.position.count, i = new Uint8Array(n * 4), w = new Float32Array(n * 4); for (let k = 0; k < n; k++) { i[k * 4] = bone; w[k * 4] = 1; } g.setAttribute('skinIndex', new THREE.BufferAttribute(i, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4)); parts.push(g); } };
   // Trunk: hips move with the legs, chest and shoulders with the back.
   on(HIPS, turned([[0.001, 0.8], [0.15, 0.82], [0.205, 0.9], [0.2, 0.99], [0.19, 1.06]], bare || l.body === 'long' ? coat : legs, 0.72));
@@ -30,8 +30,8 @@ function rigged(l) {
   if (l.body === 'long') on(SKIRT, turned([[0.285, 0.5], [0.24, 0.75], [0.212, 0.98]], coat, 0.76)), on(HIPS, turned([[0.222, 0.94], [0.222, 1.0]], trim, 0.76));
   if (l.body === 'dress') { on(SKIRT, turned([[0.33, 0.52], [0.25, 0.76], [0.2, 0.98]], coat, 0.86)); on(CHEST, turned([[0.2, 0.96], [0.204, 1.02]], trim, 0.7)); }
   // Head: a face that reads from across the street.
-  on(HEAD, ball(0.155, 0, 1.655, 0, skin, 1.16, 1.04), ball(0.028, 0, 1.635, 0.158, dark(skin, 0.86), 1.1), box(0.075, 0.017, 0.02, 0, 1.572, 0.143, '#7c3a34'), ...[-1, 1].flatMap((s) => [ball(0.034, s * 0.155, 1.65, -0.005, dark(skin, 0.92), 1.3, 0.7), ball(0.024, s * 0.058, 1.685, 0.142, '#fbfaf6', 1.25, 0.6), ball(0.015, s * 0.056, 1.684, 0.156, '#17161c', 1.3, 0.6), box(0.058, 0.015, 0.02, s * 0.058, 1.728, 0.15, dark(hair, 0.8))]));
-  on(HEAD, dome(0.176, 0, 1.69, -0.016, hair, 0.98), ball(0.148, 0, 1.655, -0.045, hair, 1.08));
+  on(HEAD, ball(0.155, 0, 1.655, 0, skin, 1.16, 1.04), ball(0.028, 0, 1.635, 0.158, dark(skin, 0.86), 1.1), ...(l.wear.includes('grin') ? [at(new THREE.SphereGeometry(0.056, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.75, 0.6), 0, 1.6, 0.136, '#6e2430'), box(0.092, 0.013, 0.03, 0, 1.594, 0.151, '#fbfaf6')] : [box(0.075, 0.017, 0.02, 0, 1.572, 0.143, '#7c3a34')]), ...[-1, 1].flatMap((s) => [ball(0.034, s * 0.155, 1.65, -0.005, dark(skin, 0.92), 1.3, 0.7), ball(0.024, s * 0.058, 1.685, 0.142, '#fbfaf6', 1.25, 0.6), ball(0.015, s * 0.056, 1.684, 0.156, '#17161c', 1.3, 0.6), box(0.058, 0.015, 0.02, s * 0.058, 1.728, 0.15, dark(hair, 0.8))]));
+  const crop = l.wear.includes('mohawk') ? dark(skin, 0.72) : hair; on(HEAD, dome(0.176, 0, 1.69, -0.016, crop, 0.98), ball(0.148, 0, 1.655, -0.045, crop, 1.08));
   if (l.cut === 'bob') on(HEAD, tube(0.175, 0.19, 0.2, 0, 1.59, -0.055, hair, 0.76)); if (l.cut === 'bun' && !hat) on(HEAD, ball(0.08, 0, 1.885, -0.06, hair)); if (l.cut === 'long') on(HEAD, box(0.27, 0.44, 0.09, 0, 1.48, -0.13, hair, 0.85));
   if (hat) {
     const band = dark(hat, 0.5);
@@ -40,6 +40,16 @@ function rigged(l) {
     if (l.hatShape === 'beanie') on(HEAD, dome(0.19, 0, 1.71, -0.01, hat, 1.15), tube(0.195, 0.195, 0.07, 0, 1.74, -0.01, band), ball(0.05, 0, 1.94, -0.01, band));
     if (l.hatShape === 'topper') on(HAT, tube(0.26, 0.26, 0.025, 0, 1.77, 0, hat), tube(0.172, 0.162, 0.27, 0, 1.91, 0, hat), tube(0.168, 0.168, 0.05, 0, 1.81, 0, band));
   }
+  const has = (k) => l.wear.includes(k), pair = (make) => [-1, 1].map(make), ring = (r, t, color, x, y, z) => at(new THREE.TorusGeometry(r, t, 6, 16), x, y, z, color);
+  if (has('goggles')) on(HEAD, tube(0.181, 0.181, 0.035, 0, 1.775, -0.012, '#1b2a33'), ...pair((s) => at(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 14).rotateX(Math.PI / 2 - 0.2), s * 0.06, 1.78, 0.165, '#1b2a33')), ...pair((s) => at(new THREE.CylinderGeometry(0.038, 0.038, 0.06, 14).rotateX(Math.PI / 2 - 0.2), s * 0.06, 1.78, 0.168, '#8af4ff')));
+  if (has('shades')) on(HEAD, ...pair((s) => box(0.092, 0.056, 0.025, s * 0.054, 1.684, 0.168, '#14141a', 0.9)), ...pair((s) => box(0.015, 0.018, 0.17, s * 0.15, 1.695, 0.08, '#14141a')), box(0.05, 0.015, 0.025, 0, 1.7, 0.17, '#14141a'));
+  if (has('glasses')) on(HEAD, ...pair((s) => ring(0.043, 0.008, '#2a2420', s * 0.058, 1.683, 0.17)), box(0.035, 0.011, 0.012, 0, 1.688, 0.174, '#2a2420'), ...pair((s) => box(0.01, 0.012, 0.16, s * 0.142, 1.69, 0.085, '#2a2420')));
+  if (has('beard')) on(HEAD, ball(0.128, 0, 1.53, 0.052, hair, 0.95, 0.95), box(0.13, 0.026, 0.03, 0, 1.606, 0.158, hair), at(new THREE.SphereGeometry(0.045, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.7, 0.5), 0, 1.584, 0.166, '#7c3a34'));
+  if (has('moustache')) on(HEAD, ...pair((s) => at(new THREE.CapsuleGeometry(0.017, 0.055, 3, 8).rotateZ(Math.PI / 2 - s * 0.35), s * 0.042, 1.597, 0.158, hair)));
+  if (has('bowtie')) on(CHEST, ...pair((s) => at(new THREE.ConeGeometry(0.042, 0.075, 8).rotateZ(s * Math.PI / 2), s * 0.036, 1.425, 0.14, trim)), ball(0.02, 0, 1.425, 0.146, dark(trim, 0.7)));
+  if (has('scarf')) on(CHEST, at(new THREE.TorusGeometry(0.098, 0.04, 8, 16).rotateX(Math.PI / 2), 0, 1.445, 0.004, trim), box(0.075, 0.2, 0.03, 0.07, 1.34, 0.168, trim, 0.9));
+  if (has('headset')) on(HEAD, at(new THREE.TorusGeometry(0.196, 0.017, 6, 18, Math.PI), 0, 1.68, -0.01, '#f4f4f0'), ...pair((s) => at(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 14).rotateZ(Math.PI / 2), s * 0.185, 1.66, -0.005, trim)), at(new THREE.CapsuleGeometry(0.009, 0.15, 3, 6).rotateX(Math.PI / 2 - 0.35), 0.165, 1.6, 0.075, '#23252c'), ball(0.022, 0.15, 1.572, 0.152, '#23252c'));
+  if (has('mohawk')) on(HEAD, ...[-0.13, -0.075, -0.015, 0.045, 0.1].map((z, k) => at(new THREE.ConeGeometry(0.075, 0.26, 7).scale(0.5, 1, 1).rotateX(z * 4), 0, 1.79 + [0.05, 0.1, 0.12, 0.1, 0.05][k], z * 1.25, hair)));
   [1, -1].forEach((s, i) => {
     const x = s * 0.235, h = s * 0.105, sleeve = bare ? skin : coat, cloth = bare ? skin : legs;
     on(ARM[i], limb(0.056, 1.36, 1.1, x, 0, coat)); on(FORE[i], limb(0.047, 1.08, 0.88, x, 0, sleeve), ball(0.05, x, 0.8, 0.005, skin, 1.25, 0.8), limb(0.016, 0.83, 0.79, x - s * 0.02, 0.05, skin));

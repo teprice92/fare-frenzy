@@ -11,7 +11,7 @@ const HEX = /^#[a-f0-9]{6}$/i
 const dir = new URL('../assets/models/', import.meta.url)
 const glb = (name) => { const b = Buffer.from(readFileSync(new URL(name, dir), 'utf8'), 'base64'); return { b, doc: JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))) } }
 
-test('version is 0.8.3', () => assert.equal(VERSION, '0.8.3'))
+test('version is 0.9.0', () => assert.equal(VERSION, '0.9.0'))
 
 test('map colours: content wins field by field, anything missing or wrong falls back', () => {
   assert.deepEqual(visualOf({}), VISUAL); assert.deepEqual(visualOf(undefined), VISUAL)

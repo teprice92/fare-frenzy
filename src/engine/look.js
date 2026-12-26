@@ -54,13 +54,16 @@ export function landmarkOf(d) { return Object.hasOwn(LANDMARKS, d?.landmark ?? '
 export function hash(text, salt = 0) { let h = 2166136261 ^ salt; for (const c of String(text)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
 
 const COATS = ['#ff6b57', '#ffd166', '#4ecdc4', '#6a7fff', '#f3f3ee', '#c77dff', '#7bd66b', '#ff9ecb'], SKINS = ['#f6d0b1', '#e5ab7d', '#c68850', '#94603a', '#633d27'], HAIRS = ['#1f1a1a', '#4a2f22', '#8a5a30', '#d9b25f', '#b5472e', '#b9b7b2'], LEGS = ['#2b3040', '#4a3b32', '#5b6472', '#26303a', '#7a6a55'];
+/** Things to put on, drawn in people.js. */
+export const WEAR = ['goggles', 'shades', 'glasses', 'beard', 'moustache', 'bowtie', 'scarf', 'headset', 'mohawk', 'grin'];
 const HATS = ['cap', 'brim', 'beanie', 'topper'], CUTS = ['short', 'bob', 'bun', 'long'], BODIES = ['jacket', 'long', 'dress'];
-/** Colours come from content when given. Shapes come from the id, so a rider looks the same every time. */
+/** Colours come from content when given, and shapes too if they are named (drivers do). Otherwise shapes come from the id, so a rider looks the same every time. */
 export function lookOf(who = {}) {
-  const { id = 'rider', look } = who, r = (n) => hash(id, n), pick = (l, n) => l[Math.floor(r(n) * l.length)], given = look && typeof look === 'object' ? look : null;
+  const { id = 'rider', look } = who, r = (n) => hash(id, n), pick = (l, n) => l[Math.floor(r(n) * l.length)], given = look && typeof look === 'object' ? look : null, one = (l, k, n) => (l.includes(given?.[k]) ? given[k] : pick(l, n));
   return {
     coat: hex(given?.coat, pick(COATS, 1)), skin: hex(given?.skin, pick(SKINS, 2)), hair: hex(given?.hair, pick(HAIRS, 3)),
     hat: given ? hex(given.hat, null) : r(4) < 0.4 ? pick(COATS, 5) : null,      // a look without a hat means a bare head
-    legs: pick(LEGS, 6), hatShape: pick(HATS, 7), cut: pick(CUTS, 8), body: pick(BODIES, 9), bag: r(10) < 0.45, size: 0.93 + r(11) * 0.14,
+    legs: hex(given?.legs, pick(LEGS, 6)), hatShape: one(HATS, 'hatShape', 7), cut: one(CUTS, 'cut', 8), body: one(BODIES, 'body', 9), bag: !given?.wear && r(10) < 0.45,
+    trim: hex(given?.trim, null), wear: Array.isArray(given?.wear) ? given.wear.filter((k) => WEAR.includes(k)) : [], size: 0.93 + r(11) * 0.14,
   };
 }
