@@ -70,7 +70,8 @@ export class Shift {
       this.boarding.t += dt;
       if (this.boarding.t >= BOARDING) {
         this.fare = this.boarding.fare; this.boarding = null; this.left = this.free ? Infinity : this.fare.quote.seconds; this.chain = { combo: 0, tipsCents: 0 }; this.fast = 0;
-        this.events.push({ type: 'pickup', fare: this.fare }); this.say(this.fare.rider, 'pickup');
+        const addSeconds = this.free ? 0 : this.fare.tier.pickupSeconds || 0; this.clock += addSeconds;   // once per fare, groups too; the riders' own timer is not touched
+        this.events.push({ type: 'pickup', fare: this.fare, addSeconds }); this.say(this.fare.rider, 'pickup');
       }
     } else if (this.fare) {
       this.left -= dt;

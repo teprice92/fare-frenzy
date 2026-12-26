@@ -14,8 +14,8 @@ const city = {
 };
 const traffic = { carsPerRoadKm: 4, maxCars: 60, spawnMin: 100, spawnMax: 350, despawn: 420, minGap: 18, intersectionClearance: 24, speedMin: 8, speedMax: 15 };
 
-const tiers = [['red', 0, '#ff4040', 15], ['orange', 400, '#ff9226', 13], ['yellow', 800, '#ffe340', 11], ['light-green', 1200, '#a6ed42', 9], ['green', 1600, '#19cb68', 7]]
-  .map(([id, minMeters, color, radius]) => ({ id, minMeters, color, radius }));
+const tiers = [['red', 0, '#ff4040', 15, 2], ['orange', 400, '#ff9226', 13, 2], ['yellow', 800, '#ffe340', 11, 3], ['light-green', 1200, '#a6ed42', 9, 3], ['green', 1600, '#19cb68', 7, 4]]
+  .map(([id, minMeters, color, radius, pickupSeconds]) => ({ id, minMeters, color, radius, pickupSeconds }));
 const rules = {
   startSeconds: 60, flagCents: 5000, centsPerMeter: 20, boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200, speedMps: 30, speedSeconds: 2,
   tips: { speed: 25, jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,

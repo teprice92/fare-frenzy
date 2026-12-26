@@ -16,14 +16,16 @@ export const rules = {
   ]
 }
 
+// ID, minimum meters, ring color, ring radius, seconds added to the shift clock on pickup.
+// Every pickup stays below the Speedy drop-off (+5). Longer fares cost more clock, so they give more.
 export const tiers = [
-  ['red', 0, '#ff4040', 15],
-  ['orange', 400, '#ff9226', 13],
-  ['yellow', 800, '#ffe340', 11],
-  ['light-green', 1200, '#a6ed42', 9],
-  ['green', 1600, '#19cb68', 7]
-].map(([id, minMeters, color, radius]) => ({
-  id, minMeters, color, radius,
+  ['red', 0, '#ff4040', 15, 2],
+  ['orange', 400, '#ff9226', 13, 2],
+  ['yellow', 800, '#ffe340', 11, 3],
+  ['light-green', 1200, '#a6ed42', 9, 3],
+  ['green', 1600, '#19cb68', 7, 4]
+].map(([id, minMeters, color, radius, pickupSeconds]) => ({
+  id, minMeters, color, radius, pickupSeconds,
   minBaseCents: rules.flagCents + minMeters * rules.centsPerMeter,
   spawnWeight: passengers.filter(p => p.tier === id).length
 }))

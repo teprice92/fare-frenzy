@@ -22,7 +22,7 @@ Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and 
 
 Then open http://localhost:8000.
 
-- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
+- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Picking someone up adds 2 to 4 seconds, more for longer fares. On drop-off, Speedy adds 5 seconds, Normal adds 2.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.

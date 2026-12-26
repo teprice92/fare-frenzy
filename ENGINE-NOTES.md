@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.8.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.8.2 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,27 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.8.2 time for a pickup
+
+Picking someone up now adds seconds to the shift clock, on top of the drop-off seconds. They land when boarding ends, with the same green "+N" beside the clock.
+
+| | Red | Orange | Yellow | Light green | Green |
+|---|---|---|---|---|---|
+| Pickup | +2 | +2 | +3 | +3 | +4 |
+
+Drop-off is unchanged: Speedy +5, Normal +2, Slow 0. Every pickup is worth less than a Speedy drop-off, though a yellow or longer pickup is worth more than a Normal one. Groups get it once, by class; free drive gets none. The riders' own timer, prices, tips and ratings did not change. The numbers are the last column of `tiers` in `src/content/fares.js`.
+
+Bot, whole shifts from 60 s, seeds 1 to 8 on each map, with the pickup seconds off and on:
+
+| Map | Shift length, average | Longest | Deliveries | Earned |
+|---|---|---|---|---|
+| Florence | 69.6 → 78.5 s | 75 → 84 s | 2.4 → 2.5 | $467 → $528 |
+| Kite Bay | 67.8 → 77.1 s | 72 → 90 s | 2.0 → 2.4 | $438 → $541 |
+| Las Vegas | 69.3 → 78.0 s | 77 → 89 s | 2.4 → 2.5 | $467 → $504 |
+| Tokyo | 69.9 → 79.5 s | 77 → 89 s | 2.5 → 2.8 | $481 → $546 |
+
+A good player gains more than the bot. Not measured.
 
 ## v0.8.0 sound, people, traffic, controls
 

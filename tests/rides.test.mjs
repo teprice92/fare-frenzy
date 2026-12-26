@@ -42,6 +42,23 @@ for (const [name, content] of Object.entries(sets)) {
       assert.ok(Math.abs(shift.clock - (clock0 - steps * DT + paid[0].addSeconds)) < 1e-6)
     }
   })
+  test(`${name}: a pickup adds its class's seconds to the shift clock, once, and never in free drive`, () => {
+    const speedy = content.rules.ratings[0].addSeconds
+    assert.deepEqual(content.tiers.map((t) => t.pickupSeconds), [2, 2, 3, 3, 4]); assert.ok(content.tiers.every((t) => t.pickupSeconds < speedy))
+    const picks = [...content.tiers.map((t) => (w) => w.tier.id === t.id && solo(w)), group]; let checked = 0
+    for (const want of picks) for (const free of [false, true]) {
+      const shift = new Shift(content, rng(4), { free, clock: 100 }), car = idle(), fare = shift.waiting.find(want); if (!fare) continue
+      let steps = 0; const step = () => { shift.step(car, DT); steps++ }
+      go(car, fare); step(); assert.ok(shift.boarding); if (!free) assert.ok(Math.abs(shift.clock - (100 - steps * DT)) < 1e-6, 'nothing until they are in')
+      while (!shift.fare) step()
+      const got = shift.events.filter((e) => e.type === 'pickup'); assert.equal(got.length, 1); assert.equal(got[0].addSeconds, free ? 0 : fare.tier.pickupSeconds)
+      assert.equal(shift.left, free ? Infinity : fare.quote.seconds, 'the riders\u2019 timer is as quoted')
+      go(car, { x: 9999, z: 9999 }); for (let i = 0; i < 30; i++) step()
+      if (free) assert.equal(shift.clock, Infinity); else assert.ok(Math.abs(shift.clock - (100 - steps * DT + fare.tier.pickupSeconds)) < 1e-6)
+      checked++
+    }
+    assert.ok(checked >= 8)
+  })
   test(`${name}: running out of time loses the whole group fare`, () => {
     const { shift, car, fare } = start(content, group)
     go(car, fare.goal); shift.step(car, DT); assert.equal(fare.leg, 1); shift.stunt('jump', car, '')
