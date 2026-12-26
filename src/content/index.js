@@ -1,3 +1,5 @@
+import { cabModels, passengerModels } from './models.js'
+export * from './models.js'
 import { drivers, driverStatBounds } from './drivers.js'
 export * from './drivers.js'
 import { districts } from './polish.js'
@@ -42,6 +44,7 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
   if (!arguments.length) {
     validateProgression()
     validateDrivers()
+    validatePassengerModels()
     unique(maps, m => m.id)
     for (const entry of maps) entry.validateContent()
     return true
@@ -234,6 +237,13 @@ export function validateDrivers(rows = drivers) {
     check(label(driver?.id) && /^[a-z][a-z0-9-]*$/.test(driver.id) &&
       [driver.name, driver.personality, driver.bio].every(label), 'Invalid driver profile')
     const { id, homeMap, persona, cab, stats } = driver
+    check(cabModels.includes(cab?.model) && label(cab.livery), 'Invalid model or livery for ' + id)
+    check(label(driver.direction), 'Invalid voice direction for ' + id)
+    for (const cue of ['pickup', 'nearMiss', 'shiftEnd']) {
+      const takes = driver.voice?.[cue]
+      check(Array.isArray(takes) && takes.length === 2 && Array.from(takes).every(label) &&
+        takes[0].trim() !== takes[1].trim(), 'Invalid ' + cue + ' takes for ' + id)
+    }
     const home = maps.find(m => m.id === homeMap)
     check(home, 'Invalid home map for ' + id)
     check(home.passengers.some(p => p.persona === persona), 'Invalid persona for ' + id)
@@ -251,5 +261,19 @@ export function validateDrivers(rows = drivers) {
   }
   unique(rows, d => d.id)
   unique(rows, d => d.name.trim().toLowerCase())
+  return true
+}
+
+export function validatePassengerModels(table = passengerModels) {
+  const sets = {
+    florence: ['Prospector', 'Tourist', 'Business'],
+    lasVegas: ['Showgirl', 'Crooner', 'HighRoller'],
+    tokyo: ['Gamer', 'Salaryman', 'Madam']
+  }
+  sets.kiteBay = Object.values(sets).flat()
+  for (const { id, passengers } of maps) {
+    for (const { persona } of passengers)
+      check(sets[id]?.includes(table?.[id]?.[persona]), 'Invalid passenger model for ' + id + '.' + persona)
+  }
   return true
 }

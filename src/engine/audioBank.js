@@ -6,6 +6,9 @@ export const DIR = 'assets/audio/';
 export const PERSONAS = ['hurried', 'performer', 'observer', 'daredevil', 'regular'], MOMENTS = ['pickup', 'thrilled', 'scared', 'delivery', 'tip', 'timeout'];
 /** Content gives riders a persona; without one the fare class decides. */
 const BY_TIER = { red: 'hurried', orange: 'performer', yellow: 'observer', 'light-green': 'daredevil', green: 'regular' };
+/** What the cabbie at the wheel says, as content calls it (`driver.voice`) and as it is in a slot name. */
+export const CUES = { pickup: 'pickup', nearMiss: 'near-miss', shiftEnd: 'shift-end' };
+export const driverSlot = (id, cue, take = 0) => `driver-${id}-${CUES[cue]}${take ? `-${take + 1}` : ''}`;
 export const personaOf = (who) => (PERSONAS.includes(who?.persona) ? who.persona : BY_TIER[who?.tier] || 'regular');
 export const mapSlot = (id) => String(id ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -16,7 +19,7 @@ export const FIXED = Object.keys(RECIPES);
 /** Is this a name the game would ever ask for? `-2` to `-9` are extra takes of the same slot, picked at random. */
 export function known(slot) {
   const s = slot.replace(/-[2-9]$/, ''); if (FIXED.includes(slot) || (FIXED.includes(s) && !joinOf(s))) return true;
-  if (/^(music|ambience)-[a-z0-9]+$/.test(slot)) return true; const v = /^voice-([a-z0-9]+(?:-[a-z0-9]+)*?)-(pickup|thrilled|scared|delivery|tip|timeout)(-[a-z0-9]+)?$/.exec(s); return !!v;
+  if (/^(music|ambience)-[a-z0-9]+$/.test(slot) || /^driver-[a-z][a-z0-9]*(-[a-z0-9]+)*?-(pickup|near-miss|shift-end)$/.test(s)) return true; const v = /^voice-([a-z0-9]+(?:-[a-z0-9]+)*?)-(pickup|thrilled|scared|delivery|tip|timeout)(-[a-z0-9]+)?$/.exec(s); return !!v;
 }
 
 /** Leading and trailing silence, such as the padding MP3 encoders add, would be a hole in a loop. */

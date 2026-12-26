@@ -77,10 +77,19 @@ export class Audio {
   /** A rider says something, if a clip fits: their own, else their kind of person on this map, else their kind of person anywhere. One voice at a time. */
   async say(who, moment) {
     if (!this.ctx || this.ctx.state !== 'running') return false; const now = this.ctx.currentTime, big = MATTERS.has(moment); if (!big && (this.voice || now < this.nextVoice)) return false;
-    const slot = this.line(who, moment); if (!slot) return false; const turn = this.turn = (this.turn || 0) + 1, got = await this.bank.get(slot); if (!got || turn !== this.turn || this.ctx.currentTime - now > 0.8) return false;    // too late to make sense
+    return this.speak(this.line(who, moment));
+  }
+  /** The cabbie says something, if that take is recorded. Never over someone else, except to sign off. */
+  async quip(slot, last = false) { if (!this.ctx || this.ctx.state !== 'running' || (!last && this.talking)) return false; return this.speak(this.bank.has(slot) ? slot : null); }
+  /** Someone is speaking, or only just stopped. */
+  get talking() { return !!this.voice || (!!this.ctx && this.ctx.currentTime < this.nextVoice - VOICE_GAP); }
+  async speak(slot) {
+    if (!slot) return false; const now = this.ctx.currentTime; this.nextVoice = Math.max(this.nextVoice, now + VOICE_GAP + 0.3); const turn = this.turn = (this.turn || 0) + 1, got = await this.bank.get(slot); if (!got || turn !== this.turn || this.ctx.currentTime - now > 0.8) return false;    // too late to make sense
     this.voice?.stop(); const src = this.voice = this.fire(got, 1, 1, 0, this.bus.voices); this.nextVoice = now + got.buffer.duration + VOICE_GAP; src.addEventListener('ended', () => { if (this.voice === src) this.voice = null; }); return true;
   }
   line(who, moment) { const p = personaOf(who); for (const s of [`voice-${who?.id}-${moment}`, `voice-${p}-${moment}-${this.map}`, `voice-${p}-${moment}`]) { const l = this.bank.takes(s); if (l.length) return l[Math.floor(Math.random() * l.length)]; } return null; }
+  /** Fetch a cabbie's lines before the shift. */
+  readyDriver(slots) { if (this.ctx) this.bank.index.then(() => { for (const s of slots) if (this.bank.has(s)) this.bank.get(s); }); }
   /** Fetch a party's lines while they are still waving, so nobody speaks late. */
   ready(list) { if (this.ctx) for (const who of list) for (const m of MATTERS) { const s = this.line(who, m); if (s) this.bank.get(s); } }
 

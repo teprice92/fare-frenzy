@@ -6,7 +6,14 @@ export const drivers = [
     id: 'pippa', name: 'Pippa Skeg', homeMap: 'kiteBay', persona: 'daredevil',
     personality: 'Always takes the splash seat',
     bio: 'Pippa tested diving boards at Foamcrest Pool. She still scores every landing out of ten, even with a trunk full of groceries.',
-    cab: { bodyStyle: 'sedan', primary: '#FFCA24', secondary: '#103650', accent: '#54EBDE',
+    direction: 'Bright young alto with a springy bounce. Call the yell like a dive score and grin through the finish.',
+    voice: {
+      pickup: ['You’re in the splash seat!', 'Feet first, here we go!'],
+      nearMiss: ['Half a point off!', 'Mind the spray!'],
+      shiftEnd: ['Pool’s closed. Towels on the left.', 'Last dive of the day. How’d I do?']
+    },
+    cab: { model: 'Yellow', livery: 'Curl the door wave under the handles and wrap checks around the tail.',
+      bodyStyle: 'sedan', primary: '#FFCA24', secondary: '#103650', accent: '#54EBDE',
       roofSign: 'SPLASH', decals: ['wave', 'checks'] },
     stats: { speed: 3, acceleration: 3, handling: 3 }
   },
@@ -14,7 +21,14 @@ export const drivers = [
     id: 'bram', name: 'Bram Bellfin', homeMap: 'kiteBay', persona: 'regular',
     personality: 'Patient until the ferry horn blows',
     bio: 'Bram spent years untangling nets at Ribbonfish Wharf. Now he untangles traffic and keeps a folding stool handy for the gull who rides shotgun.',
-    cab: { bodyStyle: 'wagon', primary: '#137D87', secondary: '#FFF1CD', accent: '#FF6944',
+    direction: 'Weathered bass with long vowels. Give the yell one foghorn blast, then settle into a dockside murmur.',
+    voice: {
+      pickup: ['Hop aboard. Gull’s got the front.', 'Cast off when you’re ready.'],
+      nearMiss: ['Reel it in!', 'Whoa, mind the stern!'],
+      shiftEnd: ['Tied up snug for the night.', 'That’s my horn. Ferry home.']
+    },
+    cab: { model: 'Cruiser', livery: 'Run a waterline stripe low on both doors and crest the wave over the rear arch.',
+      bodyStyle: 'wagon', primary: '#137D87', secondary: '#FFF1CD', accent: '#FF6944',
       roofSign: 'AHOY', decals: ['stripe', 'wave'] },
     stats: { speed: 2, acceleration: 2, handling: 5 }
   },
@@ -22,7 +36,14 @@ export const drivers = [
     id: 'tansy', name: 'Tansy Rattle', homeMap: 'florence', persona: 'hurried',
     personality: 'Three errands ahead of everyone',
     bio: 'Tansy ran the breakfast rush at Route 79 Griddle. She calls out turns like short orders and can park before the toast pops.',
-    cab: { bodyStyle: 'pickup', primary: '#D64621', secondary: '#FFE7AD', accent: '#462237',
+    direction: 'Husky mezzo with a brisk diner cadence. Bark warnings across the counter and soften on closing time.',
+    voice: {
+      pickup: ['One express ride, coming up!', 'Slide in, sugar. I’ve got your order.'],
+      nearMiss: ['Hot behind!', 'Save the eggs!'],
+      shiftEnd: ['Griddle’s off. Who wants pie?', 'Last order out. My turn to eat.']
+    },
+    cab: { model: '4x4', livery: 'Sweep flames back from the door hinges and tile the tailgate with diner checks.',
+      bodyStyle: 'pickup', primary: '#D64621', secondary: '#FFE7AD', accent: '#462237',
       roofSign: 'HOT', decals: ['flame', 'checks'] },
     stats: { speed: 3, acceleration: 5, handling: 1 }
   },
@@ -30,7 +51,14 @@ export const drivers = [
     id: 'orris', name: 'Orris Tick', homeMap: 'florence', persona: 'observer',
     personality: 'A stickler for good timing',
     bio: 'Orris winds the Clock Tower in Florence. Every noon he tries to cross town in twelve chimes, with a little bow for the last one.',
-    cab: { bodyStyle: 'compact', primary: '#582E73', secondary: '#ED995B', accent: '#FFF4CE',
+    direction: 'Light tenor with measured beats and precise consonants. Jump up a register in alarm and end with a formal little bow.',
+    voice: {
+      pickup: ['Right on the tick. Shall we?', 'Time me from the click of your belt.'],
+      nearMiss: ['Half a tick!', 'That close to noon!'],
+      shiftEnd: ['Tools away. The clock can take it from here.', 'And on the final chime, I bow.']
+    },
+    cab: { model: 'Kei', livery: 'Center a sun on each door and run a fine stripe across the rear like a clock hand.',
+      bodyStyle: 'compact', primary: '#582E73', secondary: '#ED995B', accent: '#FFF4CE',
       roofSign: 'TICK', decals: ['sun', 'stripe'] },
     stats: { speed: 2, acceleration: 4, handling: 3 }
   },
@@ -38,7 +66,14 @@ export const drivers = [
     id: 'velva', name: 'Velva Vanish', homeMap: 'lasVegas', persona: 'performer',
     personality: 'Lives for a good gasp',
     bio: 'Velva built the false floors at Trapdoor Theater. Her favorite trick is making the Strip disappear in a single left turn.',
-    cab: { bodyStyle: 'coupe', primary: '#291B54', secondary: '#FF55AA', accent: '#63F6ED',
+    direction: 'Velvety contralto. Draw the rider in close, pop the yell like a stage reveal and let the last word linger.',
+    voice: {
+      pickup: ['Pick a street. Any street.', 'Keep your eyes on the meter.'],
+      nearMiss: ['Presto!', 'Missed by a sequin!'],
+      shiftEnd: ['For my final trick, I vanish.', 'House lights up. Goodnight, darlings.']
+    },
+    cab: { model: 'Convertible', livery: 'Scatter stars up the doors and taper the rear stripe to a wand tip below the open roof.',
+      bodyStyle: 'coupe', primary: '#291B54', secondary: '#FF55AA', accent: '#63F6ED',
       roofSign: 'POOF', decals: ['stars', 'stripe'] },
     stats: { speed: 5, acceleration: 1, handling: 3 }
   },
@@ -46,7 +81,14 @@ export const drivers = [
     id: 'kip', name: 'Kip Clatter', homeMap: 'lasVegas', persona: 'daredevil',
     personality: 'Turns every dare into a double',
     bio: 'Kip jumped a stack of wedding cakes outside Vow Wow Chapel. The bakers booked him for Saturday and the newlyweds still send postcards.',
-    cab: { bodyStyle: 'van', primary: '#ED4774', secondary: '#291634', accent: '#FFE467',
+    direction: 'Raspy young baritone with a laugh in the throat. Whoop on the miss and sound happily winded at wrap.',
+    voice: {
+      pickup: ['You’re just in time for the stunt!', 'Buckle up. Cake’s in the back.'],
+      nearMiss: ['Nearly kissed it!', 'Woo, still frosted!'],
+      shiftEnd: ['Show’s over. Let’s split that cake.', 'That’s a wrap. Same dare tomorrow?']
+    },
+    cab: { model: 'Van', livery: 'Link two hearts across each sliding door and lick flames up the rear corners.',
+      bodyStyle: 'van', primary: '#ED4774', secondary: '#291634', accent: '#FFE467',
       roofSign: 'VOW', decals: ['hearts', 'flame'] },
     stats: { speed: 4, acceleration: 3, handling: 2 }
   },
@@ -54,7 +96,14 @@ export const drivers = [
     id: 'nori', name: 'Nori Pip', homeMap: 'tokyo', persona: 'performer',
     personality: 'Narrates even the warmup lap',
     bio: 'Nori calls arcade finals near Akihabara Gate. On rainy nights she gives each wiper its own name and lets the back seat pick a winner.',
-    cab: { bodyStyle: 'hatchback', primary: '#A4ED35', secondary: '#243260', accent: '#FF6099',
+    direction: 'Clear high alto. Build speed like a finals commentator, punch the yell hard and drop to a friendly booth voice at close.',
+    voice: {
+      pickup: ['Back seat joins the bracket!', 'And we have a challenger!'],
+      nearMiss: ['One pixel clear!', 'Hitbox says safe!'],
+      shiftEnd: ['That’s the buzzer. Nori signing off.', 'Final lap logged. Thanks for playing!']
+    },
+    cab: { model: 'Hatch', livery: 'Slash a bolt diagonally across the doors and finish with a check band below the hatch glass.',
+      bodyStyle: 'hatchback', primary: '#A4ED35', secondary: '#243260', accent: '#FF6099',
       roofSign: '1UP', decals: ['bolt', 'checks'] },
     stats: { speed: 1, acceleration: 4, handling: 4 }
   },
@@ -62,7 +111,14 @@ export const drivers = [
     id: 'suzu', name: 'Suzu Fold', homeMap: 'tokyo', persona: 'observer',
     personality: 'Quietly competitive',
     bio: 'Suzu folds old meter slips into cranes on Ginza Promenade. Each one rides on the dash until a passenger spots a faster route.',
-    cab: { bodyStyle: 'sedan', primary: '#E1EEFF', secondary: '#234A96', accent: '#E44138',
+    direction: 'Soft low mezzo with even breath. Snap out a short sharp warning and let a private smile color the sign-off.',
+    voice: {
+      pickup: ['Know a shortcut? Impress me.', 'One receipt, one crane. Let’s go.'],
+      nearMiss: ['Paper thin!', 'Watch the wings!'],
+      shiftEnd: ['Meter’s off. One last fold.', 'Another crane for the dash. Goodnight.']
+    },
+    cab: { model: 'EV', livery: 'Fold angular wings along the door creases and trail three stars across the trunk.',
+      bodyStyle: 'sedan', primary: '#E1EEFF', secondary: '#234A96', accent: '#E44138',
       roofSign: 'FOLD', decals: ['wings', 'stars'] },
     stats: { speed: 4, acceleration: 2, handling: 3 }
   }

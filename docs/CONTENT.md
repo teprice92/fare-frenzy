@@ -1,4 +1,30 @@
-# Fare Frenzy v0.9 content
+# Fare Frenzy v0.10 content
+
+## Unreal model lookup
+
+Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. Driver meshes are unavailable. Keep the existing driver representation.
+
+- Resolve the selected driver's `cab.model` against the twelve names in `cabModels`. Read `cab.livery` as art direction for the two existing decals. Keep the existing paint channels and roof sign. Use `cab.bodyStyle` for procedural fallback when a mesh is missing.
+- For each solo or group stop, find the rider by `stop.passengerId` in the active map's passengers. Look up `passengerModels[map.id][rider.persona]`. Kite Bay borrows models from all three regional sets. Use the existing rider look if the mesh is unavailable.
+- Edit the mapping in src/content/models.js. Run `validatePassengerModels(table)` to check every live map and persona against the regional asset lists. Global `validateContent()` also runs this check.
+
+## ElevenLabs driver sessions
+
+Use one consistent voice per driver ID across all maps. Use `driver.direction` as casting and performance guidance. Send only the take text for speech. Record each array entry separately, dry and close, with no background effects. Each cue has two alternate lines. Play one per trigger.
+
+| Key under driver.voice | Trigger | Delivery |
+| --- | --- | --- |
+| pickup | Fare boards | Address the back seat in one breath |
+| nearMiss | Near miss awarded | Short, sudden yell |
+| shiftEnd | Shift finishes | Ease out of the action, regardless of score |
+
+Export a recording list with stable one-based take numbers from the zero-based arrays.
+
+```js
+const sessions = drivers.flatMap(({ id, direction, voice }) =>
+  Object.entries(voice).flatMap(([cue, takes]) =>
+    takes.map((text, i) => ({ id, cue, take: i + 1, direction, text }))))
+```
 
 ## Drivers and cabs
 
