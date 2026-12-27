@@ -13,11 +13,14 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
-  <div id="stage"></div>
-  <div id="hud"></div>
-  <div id="touch"></div>
-  <main id="menu"></main>
-  <div id="boot" role="status">Loading</div>
+  <div id="game">
+    <div id="stage"></div>
+    <div id="hud"></div>
+    <div id="touch"></div>
+    <div id="corner"></div>
+    <main id="menu"></main>
+    <div id="boot" role="status">Loading</div>
+  </div>
   <noscript>Fare Frenzy needs JavaScript.</noscript>
   <script>if (location.protocol === 'file:') document.getElementById('boot').textContent = 'Open this through a local server, for example: python3 -m http.server';</script>
   <script type="module">import { bootLogo } from './src/engine/logo.js'; bootLogo(document.getElementById('boot'));</script>

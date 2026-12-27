@@ -2,6 +2,8 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
+**Version 0.10.1**: full screen, from the title, the pause menu or F.
+
 **Version 0.10.0**: cabbies who talk back. Each of the eight has something to say to whoever gets in, at a close call and at the end of a shift. All eight cabs and their riders are now real 3D models. Drivers and cabs all drive and pay the same, so choose the one you like.
 
 ![Pippa answers a rider](docs/fare-frenzy-v10-caption.png)
@@ -48,6 +50,8 @@ Then open http://localhost:8000.
 | Hop | E | A or LB |
 | Back to the road | R | View |
 | Pause / mute / fullscreen | Esc / M / F | Menu |
+
+In full screen, browsers keep Esc for leaving it: P pauses. The button is not shown where full screen isn't available, such as Safari on iPhone.
 
 Touch controls appear on phones and tablets: slide the left thumb to steer; BOOST and DRIFT keep the gas on.
 

@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.10.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.10.1 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,12 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.10.1 full screen
+
+`fullscreen.js` puts `#game`, which now wraps everything on the page, into full screen, so the HUD, menus and touch controls go with the canvas. F and any `[data-fs]` button call `toggle()`. `Game.resize()` runs on `fullscreenchange` and again a frame later. The browser only allows it from a key, click or touch, so there is no gamepad button. Where it is unsupported or forbidden the buttons are not drawn and F does nothing.
+
+Driving, fares, sound and `input.js` are identical to v0.10.0.
 
 ## v0.10.0 models from the PC, and cabbies who talk
 
@@ -401,7 +407,7 @@ Files dropped on the window: a `.glb` is tried as the cab, a sound named after i
 | `look.js` | Content colours with fallbacks. No Three.js |
 | `models.js` | Loads GLBs, as text or binary |
 | `audio.js`, `audioBank.js`, `music.js`, `synth.js` | Mixer, slots and clips, music, stand-in sounds. `synth.js` needs no Web Audio |
-| `input.js`, `hud.js`, `style.css`, `money.js` | Controls, overlay, dollar text |
+| `input.js`, `fullscreen.js`, `hud.js`, `style.css`, `money.js` | Controls, overlay, dollar text |
 
 The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
 

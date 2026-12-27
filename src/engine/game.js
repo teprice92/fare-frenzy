@@ -12,6 +12,7 @@ import { Chase } from './camera.js';
 import { CityView } from './cityView.js';
 import { BUILT_IN, findMap } from './content.js';
 import { driverCard, driverRow } from './driverView.js';
+import { Fullscreen } from './fullscreen.js';
 import { Fx } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
@@ -58,7 +59,10 @@ export class Game {
     const first = [findMap(maps, opts.map), findMap(maps, last), ...maps, BUILT_IN].filter(Boolean);
     if (!first.some((m) => this.setMap(m))) throw new Error('no map could be built');
     this.cabReady = this.setCab(cabNamed(opts.cab) || cabFor(this.career.driver));
-    addEventListener('resize', () => this.resize()); this.resize(); this.dropModels();
+    addEventListener('resize', () => this.resize()); this.resize();
+    // Some browsers report the new size only a frame after the change.
+    this.full = new Fullscreen($('#game'), () => { this.resize(); requestAnimationFrame(() => this.resize()); }); $('#corner').innerHTML = this.full.button(); this.full.sync();
+    this.dropModels();
     for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => this.audio.start());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.tap('blur'); this.audio.sleep(document.hidden); });
   }
@@ -170,14 +174,14 @@ export class Game {
     const items = this.items(), list = `<nav class="items">${items.map(([t, , , maps, cls = ''], i) => (maps ? this.mapRow(maps, i) : cls === 'cast' ? driverRow(this.career.drivers, this.career.driver, (d) => this.showroom.portrait(d), i === this.sel) : `<button data-i="${i}" class="${cls}${i === this.sel ? ' sel' : ''}">${t}</button>`)).join('')}</nav>`;
     const keys = this.input.offered ? '<p class="keys">Slide the left side to steer. Hold BRAKE while steering at speed, or DRIFT, to slide.</p>' : `<dl class="keys">${[['Drive', 'W S / ↑ ↓', 'RT LT'], ['Steer', 'A D / ← →', 'Left stick'], ['Drift', 'Brake + steer, or Space', 'LT + steer, or B'], ['Boost', 'Shift', 'X or RB'], ['Hop', 'E', 'A or LB'], ['Reset / pause', 'R / Esc', 'View / Menu']].map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}</dd><dd>${c}</dd></div>`).join('')}</dl>`;
     const badge = `<div class="version">v${VERSION}</div>`;
-    if (state === 'title') m.innerHTML = `<section class="title">${masthead(licenseStrip(this.career))}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${badge}`;
-    else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${list}${keys}</section>${badge}`;
+    if (state === 'title') m.innerHTML = `<section class="title">${masthead(licenseStrip(this.career))}<p class="tag">${this.content.city.name}${this.content.builtIn ? ' (built-in map)' : ''}. ${this.content.rules.startSeconds} seconds on the clock.</p>${this.classes()}${list}${keys}</section>${this.full.button()}${badge}`;
+    else if (state === 'pause') m.innerHTML = `<section class="panel"><h2>PAUSED</h2>${this.full.button()}${list}${keys}</section>${badge}`;
     else if (state === 'sound') m.innerHTML = `<section class="panel sound"><h2>SOUND</h2>${list}${this.input.offered ? '<p class="keys">Tap the left half of a row for less, the right half for more.</p>' : '<p class="keys">Left and right change the level. M switches all sound off and on.</p>'}</section>${badge}`;
     else if (state === 'drivers') m.innerHTML = `<section class="title garage drivers"><h2>PICK YOUR CABBIE</h2>${list.replace('</div><button', `</div>${driverCard(this.career.driver, this.maps)}<button`)}</section>${badge}`;
     else if (state === 'garage') m.innerHTML = `<section class="title garage"><h2>GARAGE</h2>${licenseStrip(this.career)}<p class="tag">${careerLine(this.career)}</p>${list}</section>${badge}`;
     else if (state === 'over') { const { shift } = this.sim; m.innerHTML = `<section class="panel over">${results({ shift, tally: this.tally, report: this.report, grade: this.content.license(shift.total), unfinished: this.unfinished, signOff: this.signOff, saved: this.career.stored })}${list}</section>${badge}`; }
     else m.innerHTML = '';
-    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else if (b.dataset.driver) { this.sel = 0; this.audio.play('menu-move'); this.hire(findDriver(this.career.drivers, b.dataset.driver)); } else { this.sel = +b.dataset.i; if (state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](e); } b.blur(); }));
+    m.querySelectorAll('button:not([data-fs])').forEach((b) => b.addEventListener('click', (e) => { this.audio.start(); if (b.dataset.map) this.pickMap(findMap(this.maps, b.dataset.map)); else if (b.dataset.driver) { this.sel = 0; this.audio.play('menu-move'); this.hire(findDriver(this.career.drivers, b.dataset.driver)); } else { this.sel = +b.dataset.i; if (state !== 'sound') this.audio.play('menu-select'); items[this.sel][1](e); } b.blur(); }));
     if (state === 'garage' || state === 'over') m.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     this.park(); this.spray();
   }
@@ -188,7 +192,7 @@ export class Game {
   pause(on) { if (on && this.state === 'drive') { this.state = 'pause'; this.input.release(); } else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
   tap(k, e) {
     if (k === 'mute') { this.audio.mute(); if (this.state === 'sound') this.menu(); return; }
-    if (k === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); return; }
+    if (k === 'fullscreen') { this.full.toggle(); return; }
     if (k === 'blur') { this.pause(true); return; }
     if (this.state === 'drive') { if (k === 'pause') this.pause(true); else if (k === 'reset') { this.sim.rescue(); this.chase.reset(); } return; }
     if (k === 'pause' || k === 'back') { if (this.state === 'garage') this.leaveGarage(); else if (this.state === 'drivers') this.leaveDrivers(); else if (this.state === 'sound') this.leaveSound(); else this.pause(false); return; }
