@@ -20,7 +20,7 @@ export class Shift {
   /** @param free no clocks and endless fares, for practice */
   constructor(content, random, { free = false, clock } = {}) {
     this.c = content; this.random = random; this.free = free; this.events = [];
-    this.clock = free ? Infinity : clock || content.rules.startSeconds; this.total = 0; this.delivered = 0; this.lost = 0; this.bestCombo = 0;
+    this.clock = free ? Infinity : clock || content.rules.startSeconds; this.total = 0; this.delivered = 0; this.lost = 0; this.taken = 0; this.bestCombo = 0;
     this.fare = null; this.boarding = null; this.over = false; this.chain = { combo: 0, tipsCents: 0 }; this.slide = 0; this.fast = 0; this.crashWait = 0;
     this.refill();
   }
@@ -70,7 +70,7 @@ export class Shift {
       this.boarding.t += dt;
       if (this.boarding.t >= BOARDING) {
         this.fare = this.boarding.fare; this.boarding = null; this.left = this.free ? Infinity : this.fare.quote.seconds; this.chain = { combo: 0, tipsCents: 0 }; this.fast = 0;
-        const addSeconds = this.free ? 0 : this.fare.tier.pickupSeconds || 0; this.clock += addSeconds;   // once per fare, groups too; the riders' own timer is not touched
+        const addSeconds = this.free ? 0 : this.c.grant(this.fare.quote, this.taken); this.taken++; this.clock += addSeconds;   // the time the trip needs, once per fare: a group gets its whole route. The riders' own timer is not touched
         this.events.push({ type: 'pickup', fare: this.fare, addSeconds }); this.say(this.fare.rider, 'pickup');
       }
     } else if (this.fare) {

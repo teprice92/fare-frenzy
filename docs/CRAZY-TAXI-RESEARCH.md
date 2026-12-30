@@ -169,6 +169,91 @@ Net = seconds added on pickup and drop-off, less the seconds spent finding and d
 
 **Turning it further.** A bigger pickup (+3 +5 +7 +9 +11) was tried over 20 shifts per driver: average 84 s, good 108 s, expert 136 s. It lifts everyone without asking for better driving, so it was left out. If shifts still feel short in play, that row of `tiers` in `src/content/fares.js` is the first thing to raise (and its copy in `src/engine/defaults.js`).
 
+### 10. Distance time at the pickup, v0.12 (Dec 29, 2026)
+
+**The rule we were missing.** Taylor, after playing v0.11: "the timing still doesn't seem to account for adding time to make the distance like crazy taxi does". The NAOMI arcade manual, as quoted in the v0.12 brief:
+
+> When the Customer rides in, the necessary time to the destination is added to the Game's Time Limit.
+
+So the pickup pays for the trip and the drop-off rating is a bonus on top. This replaces §9's reading, that a pickup adds only a little.
+
+*Confidence in the quote:* medium. The brief gave no link or page. On Dec 29 a search did not turn the sentence up, and the copies of the manual could not be opened from here to check it: [manualshive, page 43](https://manualshive.com/en/manual/sega/crazy-taxi/1233524?page=43), [gamerepair.info](https://gamerepair.info/manuals/16_crazy_taxi_upright), [aurcade](https://www.aurcade.com/games/manuals/00000432.pdf). No source gives Sega's formula. The numbers below are ours.
+
+**The formula.** Whole seconds, added once when boarding ends:
+
+    grant = (1 s + meters / 34 m/s) x max(0.5, 1 - 0.04 x fares already taken this shift)
+
+| | 200 m red | 600 m orange | 1000 m yellow | 1400 m light green | 1800 m green |
+|---|---|---|---|---|---|
+| v0.11.0 pickup | +2 | +3 | +4 | +5 | +6 |
+| v0.12.0, 1st fare | +7 | +19 | +30 | +42 | +54 |
+| v0.12.0, 6th fare | +6 | +15 | +24 | +34 | +43 |
+| v0.12.0, 14th fare on | +3 | +9 | +15 | +21 | +27 |
+
+- *34 m/s* is about what the simulated good driver averages door to door (35). The riders' timer still allows 19 m/s, so it holds the slack and the shift clock does not.
+- *Drop-off:* back to Crazy Taxi's flat +5 / +2 / 0. Distance is paid for at the pickup, and paying for it again lets the clock run away. Replaying recorded drives with nearly these numbers (2 s, 36 m/s, 3%): §9's +5 to +25 scale left 9 of 16 good and 16 of 16 expert shifts unfinished after 700 s, and even a mild +5 to +15 left 3 of 16 expert ones.
+- *Tightening is ours, not Sega's.* A grant that covers the trip can be beaten on every fare by a driver who is quick enough, and then no shift ends. In the same replay without it, 3 of 16 good and 16 of 16 expert shifts were still going at 700 s. At the floor a trip is paid at 68 m/s, faster than the cab goes on full boost (58), so any shift ends.
+- *No tier flavor.* Distance does that work. Riders' timer, rating thresholds, money and the 60 s start are as in v0.11.
+
+**Measured.** `node tools/sim-economy.mjs --seeds 12`, 192 shifts, the same seeds and drivers as §9, whose "After, v0.11.0" tables are the before.
+
+| Median shift | v0.11.0 | v0.12.0 | Aim |
+|---|---|---|---|
+| beginner | 68 s | 116 s | about 90 s |
+| average | 75 s | 152 s | 2 to 3 min |
+| good | 96 s | 267 s | 4 to 5 min |
+| expert | 115 s | 371 s | longer, but ends |
+
+After, v0.12.0:
+
+| Driver | Shifts | Median length | Mean length | Capped | Deliveries | Mean pay | Speedy | Normal | Slow | Walked out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| expert | 48 | 371 s | 371 s | 0% | 11.2 | $3295 | 100% | 0% | 0% | 0% |
+| good | 48 | 267 s | 266 s | 0% | 7.0 | $1950 | 93% | 7% | 0% | 0% |
+| average | 48 | 152 s | 156 s | 0% | 3.4 | $735 | 29% | 71% | 0% | 0% |
+| beginner | 48 | 116 s | 117 s | 0% | 2.1 | $341 | 0% | 65% | 35% | 0% |
+
+Net = seconds added on pickup and drop-off, less the seconds spent finding and driving the fare.
+
+| Driver | Fare | Count | Quote | Ride | Time left | Speedy | Pickup | Drop-off | Find | Net |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| expert | red | 154 | 17.0 s | 6.5 s | 62% | 100% | +5.7 | +5.0 | 6.2 s | -1.9 |
+| expert | orange | 96 | 38.0 s | 16.3 s | 57% | 100% | +14.4 | +5.0 | 7.4 s | -4.3 |
+| expert | yellow | 81 | 59.0 s | 25.7 s | 56% | 100% | +23.6 | +5.0 | 6.9 s | -4.0 |
+| expert | light-green | 68 | 80.0 s | 35.8 s | 55% | 99% | +33.1 | +4.9 | 7.3 s | -5.0 |
+| expert | green | 79 | 107.6 s | 47.4 s | 56% | 100% | +43.7 | +5.0 | 7.3 s | -6.1 |
+| expert | group | 62 | 54.6 s | 26.7 s | 51% | 100% | +22.2 | +5.0 | 6.9 s | -6.3 |
+| good | red | 108 | 17.0 s | 7.4 s | 56% | 98% | +6.3 | +4.9 | 7.2 s | -3.3 |
+| good | orange | 59 | 38.0 s | 19.0 s | 50% | 97% | +15.8 | +4.9 | 9.3 s | -7.6 |
+| good | yellow | 45 | 59.0 s | 30.1 s | 49% | 100% | +26.6 | +5.0 | 8.6 s | -7.1 |
+| good | light-green | 39 | 80.0 s | 41.5 s | 48% | 95% | +36.4 | +4.8 | 8.3 s | -8.6 |
+| good | green | 46 | 106.0 s | 55.7 s | 47% | 96% | +48.8 | +4.9 | 8.6 s | -10.6 |
+| good | group | 40 | 54.8 s | 30.1 s | 46% | 58% | +24.3 | +3.7 | 8.4 s | -10.5 |
+| average | red | 75 | 17.0 s | 9.5 s | 44% | 64% | +6.7 | +3.9 | 7.6 s | -6.4 |
+| average | orange | 26 | 38.0 s | 24.3 s | 36% | 0% | +17.2 | +2.0 | 9.6 s | -14.7 |
+| average | yellow | 20 | 59.0 s | 39.0 s | 34% | 0% | +28.1 | +2.0 | 10.1 s | -19.0 |
+| average | light-green | 12 | 80.0 s | 53.3 s | 33% | 0% | +39.7 | +2.0 | 10.0 s | -21.6 |
+| average | green | 14 | 107.0 s | 72.5 s | 32% | 0% | +54.1 | +2.0 | 10.1 s | -26.5 |
+| average | group | 18 | 52.0 s | 35.7 s | 32% | 0% | +24.9 | +2.0 | 10.9 s | -19.6 |
+
+Mean net by how far into the shift, with the number of fares.
+
+| Driver | Fares 1 to 3 | Fares 4 to 6 | Fares 7 to 9 | Fares 10 to 13 | 14 on |
+| --- | --- | --- | --- | --- | --- |
+| expert | 0.2 (143) | -2.9 (141) | -6.0 (141) | -8.7 (115) | - |
+| good | -3.8 (144) | -8.7 (141) | -11.2 (52) | - | - |
+| average | -13.5 (140) | -13.6 (25) | - | - | - |
+| beginner | -20.1 (100) | - | - | - | - |
+
+**Reading it.**
+- *A pickup now pays for its trip.* A good driver's green nets -10.6 s over a whole shift, from -29.8, and costs 0.16 s of clock per second worked, where it was 0.49. Red is 0.23, from 0.47. So no class is a trap, and greens earn the most money for the clock they cost.
+- *Skill shows.* On the first three fares the expert gains (+0.2 s a fare), the good driver slips a little (-3.8), the average one loses 13.5 and the beginner 20.
+- *Good is near zero early, not above it.* On Speedy fares among the good driver's first three, red nets -1.0 s, single longer fares about -5 and groups -6.9. A grant that made those positive ran past the 4 to 5 minute aim.
+- *Shifts end.* None reached the 10 minute cap. The longest was 454 s.
+- *The beginner runs over the aim,* 116 s for 90. A shorter start would fix it (50 s gave about 100 in the replay) but would take time from everyone's first pickup, so 60 stays.
+
+**Turning it further.** All four numbers are `rules.travel` in `src/content/fares.js`, with a copy in `src/engine/defaults.js`. `metersPerSecond` sets how good you must be to break even; `tighten` sets how long good drivers last. The routes the simulated drivers take do not depend on the clock, so one long recording (`--clock 9999 --json`) can be replayed against many settings in a second.
+
 ## Design Brief: implement first, in priority order
 1. **Dual-clock loop:** main countdown + per-passenger timer; passenger bails unpaid at zero; run ends at main zero with license grade. (Manuals/Wikipedia)
 2. **Pickup/drop-off zones:** stop fully inside colored ring / green-walled zone; boarding time counts; far fares = smaller pickup ring. (CT3 manual)
@@ -189,7 +274,7 @@ Net = seconds added on pickup and drop-off, less the seconds spent finding and d
 ## Could not verify
 - Exact base-fare-per-meter, tip increment formula, customer-timer formula, combo time window, physics constants, and map dimensions — not documented in manuals or reputable guides found.
 - Starting clock 50s vs 60s conflict (adjustable/operator settings likely explain it).
-- How many seconds a pickup adds in Crazy Taxi. That it adds some is now fairly well supported (§9); no source found gives the number.
+- How many seconds a pickup adds in Crazy Taxi. The arcade manual is quoted as saying "the necessary time to the destination" (§10); no source found gives the formula.
 
 ## Sources
 - https://en.wikipedia.org/wiki/Crazy_Taxi (series; read 2026-12-24, index)

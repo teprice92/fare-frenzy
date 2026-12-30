@@ -123,6 +123,6 @@ test('Tokyo: dense tall blocks, a railway on legs, and roads, stops and shortcut
 
 for (const m of [...maps, BUILT_IN]) test(`a whole shift runs to the end: ${m.id}`, () => {
   const world = new City(m.city); let delivered = 0
-  for (const seed of [2, 5]) { const sim = new Sim(m, { seed, city: world }), bot = new Bot(sim); for (let i = 0; i < 60 * 300 && !sim.shift.over; i++) sim.step(bot.read()); assert.ok(sim.shift.over); delivered += sim.shift.delivered }
+  for (const seed of [2, 5]) { const sim = new Sim(m, { seed, city: world }), bot = new Bot(sim); for (let i = 0; i < 60 * 600 && !sim.shift.over; i++) sim.step(bot.read()); assert.ok(sim.shift.over); delivered += sim.shift.delivered }
   assert.ok(delivered > 0)
 })

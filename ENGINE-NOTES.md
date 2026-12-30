@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.11.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.12.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,24 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.12.0 distance time, people with bodies
+
+**Time.** A pickup puts the time its trip needs on the shift clock: `grant(quote, taken)` in the content, numbers in `rules.travel`. `Shift.taken` counts fares picked up, and each one makes the next grant 4% tighter, down to half, so every shift ends. The drop-off is a flat +5 / +2 / 0 again; `tiers[].pickupSeconds` and `clockScale` are gone. Content must now supply `grant` (`CALLS` in `content.js`). Reasoning and tables: docs/CRAZY-TAXI-RESEARCH.md §10. Riders' timer, rating thresholds and money are unchanged, but longer shifts earn more, so licences come sooner.
+
+**HUD.** Pickup shows `+19s`, "time to make it" under the arrow, and the seconds beside the clock. The drop-off banner carries its seconds (`SPEEDY +5s`). On the fare card the distance now shares a line with the label, so a long name can't run into it.
+
+**People.** `people.js` builds bodies with `loft()`: rings stacked into one smooth skin, with `patch()` for things that lie on it (shirt, lapels, mouth). Arms and legs are one piece that bends at elbow and knee, shared between two bones (`bend` in `rigged`). Heads are 1.2 times life size (`BIG`), props included. Bone names, poses and `look` fields are as before; shoulders are a little wider and hips a little lower. Someone without a hat stands about 1.95 m, close to the 1.81 to 2.10 m of the PC models, so nobody changes size when a model arrives. It was 1.83.
+
+**Crowd.** The same ring tables with fewer corners, still one instanced draw call. `aKind` per person picks a cap or long hair, sleeve length and a skirt; what isn't worn is folded away inside the body. Height and build vary in `actors.js`.
+
+Cost, in triangles and including the shadow pass: a driver about 7,700 (was 6,500), a pedestrian about 1,040 (was 840). Draw calls are the same.
+
+`car.js`, `lean.js`, `sim.js`, `camera.js`, `traffic.js`, `peds.js`, `poses.js`, `bot.js` and `input.js` are identical to v0.11.0.
+
+**Checked.** `node --test tests/*.test.mjs`: 162 of 162. New: grants by distance, tightening and its floor, and a shift of five fares in both content sets. In headless Chromium with software rendering: all eight drivers, the poses from front and back, built-in riders beside their PC models, riders seated in two cabs, pedestrians on three maps, a pickup, a drop-off, and the HUD at 1280x720, 844x390 and 390x844. Pictures are `docs/fare-frenzy-v012-*.png`, not in git, like the earlier ones.
+
+Not checked: a real GPU or its frame rate, a phone or gamepad, and a person's feel for the clock. The web font could not load in the test browser.
 
 ## v0.11.0 menus, arrow, time
 

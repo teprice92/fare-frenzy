@@ -39,13 +39,13 @@ export class Hud {
     const d = fare ? Math.hypot(goal.x - car.x, goal.z - car.z) : 0, here = !!fare && d < goal.radius;
     this.show('reach', !!fare); if (fare) { this.set('reach', here ? 'STOP HERE' : `${Math.round(d)} m`); this.e.reach.classList.toggle('here', here); }
     const timed = !!fare && Number.isFinite(shift.left); this.show('timer', timed);
-    if (timed) { const f = shift.left / fare.quote.seconds; this.e.timerBar.style.transform = `scaleX(${Math.max(0, f)})`; this.e.timer.style.setProperty('--t', f >= this.speedy ? '#25e07a' : f >= this.normal ? '#ffc928' : '#ff4b3e'); this.set('timerText', shift.left.toFixed(1)); this.set('worth', this.worth(f, fare.tier)); }
+    if (timed) { const f = shift.left / fare.quote.seconds; this.e.timerBar.style.transform = `scaleX(${Math.max(0, f)})`; this.e.timer.style.setProperty('--t', f >= this.speedy ? '#25e07a' : f >= this.normal ? '#ffc928' : '#ff4b3e'); this.set('timerText', shift.left.toFixed(1)); this.set('worth', this.worth(f)); }
     this.money('total', shift.total); this.show('current', !!fare); if (fare) { this.money('fare', fare.quote.baseCents); this.money('tips', shift.chain.tipsCents, '+ ', ' tips'); }
     this.set('speed', String(Math.round(car.speed * 2.237))); this.e.boostBar.style.transform = `scaleX(${car.boost})`; this.e.boost.classList.toggle('lit', car.boosting);
     this.show('combo', shift.chain.combo > 1); this.set('comboN', `×${shift.chain.combo}`);
   }
   /** What stopping now would be called and put on the shift clock. */
-  worth(f, tier) { const r = this.ratings.find((o) => f >= o.fraction) || this.ratings.at(-1), s = r.addSeconds * (tier.clockScale ?? 1); return `${r.rating.toUpperCase()} ${s ? `+${s}s` : 'no time'}`; }
+  worth(f) { const r = this.ratings.find((o) => f >= o.fraction) || this.ratings.at(-1), s = r.addSeconds; return `${r.rating.toUpperCase()} ${s ? `+${s}s` : 'no time'}`; }
   /** Money is slow to format, so only when it changes. */
   money(k, cents, before = '', after = '') { const was = this.cache.cents ||= {}; if (was[k] === cents) return; was[k] = cents; this.set(k, before + cash(cents) + after); }
   /** One dot per stop of a group: done, current, to come. */

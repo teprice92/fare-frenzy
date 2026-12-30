@@ -3,7 +3,7 @@
 // a map with anything missing or invalid is left out, and with none left the built-in set plays instead.
 import builtInSet from './defaults.js';
 const DATA = ['city', 'destinations', 'pickups', 'passengers', 'traffic', 'rules', 'tiers'];
-const CALLS = ['stunt', 'settle', 'license', 'quote', 'generateFares'];
+const CALLS = ['grant', 'stunt', 'settle', 'license', 'quote', 'generateFares'];
 
 /** The map of last resort. */
 export const BUILT_IN = { ...builtInSet, id: 'builtin', builtIn: true };

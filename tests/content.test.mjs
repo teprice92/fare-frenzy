@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  passengers, city, destinations, pickups, traffic, tiers, rules, quote, stunt,
+  passengers, city, destinations, pickups, traffic, tiers, rules, quote, grant, stunt,
   settle, license, validateContent, validateFare, generateFares, roadDistance
 } from '../src/content/index.js'
 
@@ -73,11 +73,31 @@ test('cash bonus and clock extension are independent, expiry forfeits everything
   assert.throws(() => settle(f,17))
 })
 
-test('drop-off seconds grow with the class; every Speedy beats its own pickup; an unknown class counts as red', () => {
-  const got = tiers.map(t => { const f = quote(t.minMeters); return [1, 0.3, 0.1].map(k => settle(f, f.seconds * k).addSeconds) })
-  assert.deepEqual(got, [[5,2,0],[10,4,0],[15,6,0],[20,8,0],[25,10,0]])
-  tiers.forEach((t,i) => { assert.ok(t.pickupSeconds < got[i][0]); assert.equal(settle(quote(t.minMeters), 1, 0, true).addSeconds, 0) })
-  assert.equal(settle({baseCents:100, seconds:10}, 10).addSeconds, 5)
+test('drop-off seconds are the same on every fare, and none in a fixed session', () => {
+  for (const t of tiers) {
+    const f = quote(t.minMeters)
+    assert.deepEqual([1, 0.3, 0.1].map(k => settle(f, f.seconds * k).addSeconds), [5,2,0])
+    assert.equal(settle(f, 1, 0, true).addSeconds, 0)
+  }
+})
+
+test('a pickup grants the time its distance needs, never the riders\u2019 slack', () => {
+  assert.deepEqual([200, 600, 1000, 1400, 1800].map(meters => grant({ meters })), [7, 19, 30, 42, 54])
+  for (let meters = 100; meters < 2000; meters += 50) {
+    assert.ok(grant({ meters }) >= meters / 34, 'enough for the distance at a good pace')
+    assert.ok(grant({ meters }) < quote(meters).seconds, 'tighter than the riders')
+    assert.ok(grant({ meters: meters + 50 }) >= grant({ meters }), 'further is never less')
+  }
+  for (const bad of [-1, NaN]) assert.throws(() => grant({ meters: bad }))
+  assert.throws(() => grant({ meters: 100 }, -1)); assert.throws(() => grant({ meters: 100 }, 0.5))
+})
+
+test('grants tighten fare by fare down to a floor, so a shift ends even for a cab at full boost from door to door', () => {
+  const got = Array.from({ length: 30 }, (_, n) => grant({ meters: 1000 }, n))
+  assert.equal(got[5], 24); got.forEach((g, n) => assert.ok(!n || g <= got[n - 1]))
+  assert.equal(got[13], 15); assert.equal(got[29], 15); assert.equal(grant({ meters: 0 }, 99), 1)
+  // 58 m/s is the top with boost held all the way, which no boost bar lasts for. One second is the rounding.
+  for (const meters of [400, 1000, 1800]) assert.ok(grant({ meters }, 13) - 1 < meters / 58)
 })
 
 test('one pace earns Speedy on short and long fares alike, and a stroll never does', () => {

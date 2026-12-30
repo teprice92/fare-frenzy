@@ -11,8 +11,10 @@ import { Riders } from './riders.js';
 import { clamp } from './util.js';
 
 const SKIN = ['#f6d0b1', '#e5ab7d', '#c68850', '#94603a', '#633d27'], HAIR = ['#1f1a1a', '#4a2f22', '#8a5a30', '#d9b25f', '#b9b7b2'], LEG = ['#2b3040', '#4a3b32', '#5b6472', '#8a7a5c', '#33506b'];
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3(1.06, 1.06, 1.06), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
-const put = (mesh, i, x, y, z, pitch, yaw, roll) => mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll)), S));
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+/** Everyone on the sidewalk has a height and a build of their own. */
+const tall = Array.from({ length: 64 }, (_, i) => 0.95 + hash(`tall${i}`) * 0.17), stout = Array.from({ length: 64 }, (_, i) => 0.94 + hash(`stout${i}`) * 0.2);
+const put = (mesh, i, x, y, z, pitch, yaw, roll) => { const t = tall[i % 64], w = t * stout[i % 64]; mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll)), S.set(w, t, w))); };
 const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, fog: false });
 
 /** Price plate over a waiting fare, on the class colour. Groups add their headcount. Few different ones, so they are kept. */
@@ -47,7 +49,7 @@ export class Actors {
     this.scene = scene; this.sim = sim; this.guide = guide; this.group = new THREE.Group(); scene.add(this.group); this.markers = new Map(); this.live = new Set();
     this.cars = new Cars(this.group, sim, light, REACH); this.riders = new Riders(this.group, sim, cabin, (x, z) => this.corner(x, z));
     const c = new THREE.Color(), n = sim.peds.list.length, inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, n)); o.castShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
-    this.crowd = crowd(n, light); this.group.add(this.crowd.mesh); sim.peds.list.forEach((p, i) => { this.crowd.mesh.setColorAt(i, c.set(p.shirt)); [SKIN, HAIR, LEG].forEach((l, k) => c.set(l[Math.floor(hash(`ped${i}`, k + 1) * l.length)]).toArray(this.crowd.tones[k].array, i * 3)); });
+    this.crowd = crowd(n, light); this.group.add(this.crowd.mesh); sim.peds.list.forEach((p, i) => { this.crowd.mesh.setColorAt(i, c.set(p.shirt)); [SKIN, HAIR, LEG].forEach((l, k) => c.set(l[Math.floor(hash(`ped${i}`, k + 1) * l.length)]).toArray(this.crowd.tones[k].array, i * 3)); const r = (k) => hash(`ped${i}`, k); this.crowd.kind.setXYZ(i, r(4) < 0.28 ? 1 : r(4) < 0.6 ? 2 : 0, r(5) < 0.55 ? 1 : 0, r(6) < 0.25 ? 1 : 0); });
     if (THEMES[sim.city.theme].rain) {                      // umbrellas, for most of them
       this.brollies = inst(umbrella(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#26304a' })); if (light) light.light(this.brollies.material, 14); sim.peds.list.forEach((p, i) => this.brollies.setColorAt(i, c.set(BROLLY[Math.floor(hash(`ped${i}`, 9) * BROLLY.length)])));
     }

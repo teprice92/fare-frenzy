@@ -10,7 +10,7 @@ import { licenseRanks, cabColors, resultsCopy } from './progression.js'
 export * from './progression.js'
 import { city, traffic as baseTraffic, roadDistance } from './city.js'
 import { passengers } from './passengers.js'
-import { quote, tiers, rules, groups, license, settle, stunt } from './fares.js'
+import { quote, grant, tiers, rules, groups, license, settle, stunt } from './fares.js'
 import { florence, florencePassengers, florenceGroups } from './florence.js'
 export * from './city.js'
 export * from './passengers.js'
@@ -83,10 +83,9 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
     tiers.every((t,i) => positive(t.spawnWeight) && positive(t.radius) && t.radius <= width/2 && /^#[a-f0-9]{6}$/i.test(t.color) &&
       (i ? positive(t.minMeters) && t.minMeters > tiers[i-1].minMeters &&
         t.radius < tiers[i-1].radius : t.minMeters === 0)), 'Invalid tiers')
-  check(tiers.every((t,i) => Number.isInteger(t.pickupSeconds) && t.pickupSeconds > 0 &&
-    Number.isInteger(t.clockScale) && t.clockScale > 0 && (!i || t.clockScale >= tiers[i-1].clockScale) &&
-    t.pickupSeconds < rules.ratings[0].addSeconds * t.clockScale && (!i || t.pickupSeconds >= tiers[i-1].pickupSeconds)),
-    'Invalid pickup seconds')
+  const { allowance, metersPerSecond: pace, tighten, least } = rules.travel
+  check([allowance, pace, tighten, least].every(positive) && tighten < 1 && least < 1 &&
+    pace > rules.metersPerSecond && allowance <= rules.boardingAllowance, 'Invalid travel time')
   check(['speed','jump','drift','near-miss'].every(k => positive(rules.tips[k])) &&
     [rules.speedMps,rules.speedSeconds,rules.startSeconds,rules.flagCents,rules.centsPerMeter,rules.boardingAllowance,
       rules.metersPerSecond,rules.centsPerSecond,rules.comboStep].every(positive), 'Invalid rules')
@@ -191,7 +190,7 @@ function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...
 
   return {
     id, city, grid: city.grid, destinations: city.destinations, pickups: city.pickups,
-    passengers, groups, traffic, tiers, rules, roadDistance, quote, stunt, settle, license,
+    passengers, groups, traffic, tiers, rules, roadDistance, quote, grant, stunt, settle, license,
     validateContent: validateMap, validateFare, generateFares
   }
 }

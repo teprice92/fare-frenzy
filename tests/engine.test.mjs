@@ -123,6 +123,6 @@ test('fares are restocked before they thin out', () => {
 
 test('a whole shift runs to the end', () => {
   const sim = new Sim(content, { seed: 5, city }), bot = new Bot(sim)
-  for (let i = 0; i < 60 * 200 && !sim.shift.over; i++) sim.step(bot.read())
+  for (let i = 0; i < 60 * 600 && !sim.shift.over; i++) sim.step(bot.read())
   assert.ok(sim.shift.over && sim.shift.delivered > 0 && sim.shift.total > 0)
 })

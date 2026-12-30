@@ -89,7 +89,7 @@ test('only opened paints go on the cab, and a choice that no longer fits shows t
 test('a real shift: the breakdown adds up to the total, on both maps', async () => {
   for (const map of await loadMaps()) {
     const sim = new Sim(map, { seed: 11 }), bot = new Bot(sim), tally = newTally(); let over = null
-    for (let i = 0; i < 20000 && !over; i++) for (const e of sim.step(bot.read())) { if (e.type === 'delivered') tallyUp(tally, e); if (e.type === 'over') over = e }
+    for (let i = 0; i < 60 * 600 && !over; i++) for (const e of sim.step(bot.read())) { if (e.type === 'delivered') tallyUp(tally, e); if (e.type === 'over') over = e }
     const { total, delivered } = sim.shift; assert.ok(over && delivered > 0, map.id); assert.equal(tally.fares + tally.tips + tally.time, total); assert.equal(Object.values(tally.ratings).reduce((a, b) => a + b), delivered)
     const c = new Career(content, shelf()), report = c.record({ earningsCents: total, deliveries: delivered }); assert.ok(report.promoted, 'the first finished shift with a fare earns the first license')
     const html = results({ shift: sim.shift, tally, report, grade: over.license, unfinished: over.unfinished, saved: true }); assert.ok(html.includes(report.rank.rankUp)); assert.ok(!/undefined|NaN|\{rank\}/.test(html)); assert.ok(!html.includes('Not saved'))

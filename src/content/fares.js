@@ -4,9 +4,12 @@ export const rules = {
   startSeconds: 60, flagCents: 5000, centsPerMeter: 20,
   // The riders' patience. Speedy takes real pace on any distance: see docs/CRAZY-TAXI-RESEARCH.md §9 before changing these.
   boardingAllowance: 6, metersPerSecond: 19, centsPerSecond: 200,
+  // The shift clock's side of a pickup: the time the trip needs, at the pace of a good driver. Each fare already taken this shift trims it
+  // by `tighten`, down to `least` of the whole, so that every shift ends. See §10, and run tools/sim-economy.mjs before and after a change.
+  travel: { allowance: 1, metersPerSecond: 34, tighten: 0.04, least: 0.5 },
   speedMps: 30, speedSeconds: 2,
   tips: { speed: 25, jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
-  // Seconds for a red fare, as in Crazy Taxi. Longer classes multiply them by tier.clockScale.
+  // Seconds for the shift clock at the drop-off, the same on every fare, as in Crazy Taxi: distance was paid for at the pickup.
   ratings: [
     { rating: 'Speedy', fraction: 0.45, addSeconds: 5 },
     { rating: 'Normal', fraction: 0.2, addSeconds: 2 },
@@ -18,16 +21,15 @@ export const rules = {
   ]
 }
 
-// ID, minimum meters, ring color, ring radius, seconds added to the shift clock on pickup, and what the drop-off seconds are multiplied by.
-// Longer fares cost more clock, so they give more back. Every pickup stays below the same fare's Speedy drop-off.
+// ID, minimum meters, ring color, ring radius.
 export const tiers = [
-  ['red', 0, '#ff4040', 15, 2, 1],
-  ['orange', 400, '#ff9226', 13, 3, 2],
-  ['yellow', 800, '#ffe340', 11, 4, 3],
-  ['light-green', 1200, '#a6ed42', 9, 5, 4],
-  ['green', 1600, '#19cb68', 7, 6, 5]
-].map(([id, minMeters, color, radius, pickupSeconds, clockScale]) => ({
-  id, minMeters, color, radius, pickupSeconds, clockScale,
+  ['red', 0, '#ff4040', 15],
+  ['orange', 400, '#ff9226', 13],
+  ['yellow', 800, '#ffe340', 11],
+  ['light-green', 1200, '#a6ed42', 9],
+  ['green', 1600, '#19cb68', 7]
+].map(([id, minMeters, color, radius]) => ({
+  id, minMeters, color, radius,
   minBaseCents: rules.flagCents + minMeters * rules.centsPerMeter,
   spawnWeight: passengers.filter(p => p.tier === id).length
 }))
@@ -48,6 +50,14 @@ export function quote(meters) {
   }
 }
 
+/** Whole seconds a pickup puts on the shift clock: what the trip needs. @param taken fares picked up earlier in this shift */
+export function grant({ meters }, taken = 0) {
+  nonnegative(meters)
+  nonnegative(taken, true)
+  const { allowance, metersPerSecond, tighten, least } = rules.travel
+  return Math.max(1, Math.round((allowance + meters / metersPerSecond) * Math.max(least, 1 - tighten * taken)))
+}
+
 export function stunt(state, event, aboard = 1) {
   const { combo = 0, tipsCents = 0 } = state
   nonnegative(combo, true)
@@ -59,8 +69,7 @@ export function stunt(state, event, aboard = 1) {
   return { combo: combo + 1, tipsCents: tipsCents + tip }
 }
 
-/** @param tier the fare's class, which scales the seconds; without one they are a red fare's */
-export function settle({ baseCents, seconds, tier }, remaining, tipsCents = 0, fixed = false) {
+export function settle({ baseCents, seconds }, remaining, tipsCents = 0, fixed = false) {
   nonnegative(baseCents, true)
   nonnegative(tipsCents, true)
   if (!Number.isFinite(remaining) || remaining > nonnegative(seconds) || !seconds)
@@ -69,7 +78,7 @@ export function settle({ baseCents, seconds, tier }, remaining, tipsCents = 0, f
   const { rating, addSeconds } = rules.ratings.find(r => remaining / seconds >= r.fraction)
   const bonusCents = Math.round(remaining * rules.centsPerSecond)
   return { rating, payoutCents: baseCents + tipsCents + bonusCents, bonusCents,
-    addSeconds: fixed ? 0 : addSeconds * (tiers.find(t => t.id === tier)?.clockScale ?? 1) }
+    addSeconds: fixed ? 0 : addSeconds }
 }
 
 export function license(totalCents) {
