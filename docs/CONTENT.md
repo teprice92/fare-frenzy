@@ -207,17 +207,17 @@ Edit groups in fares.js. Each entry reserves a unique pickup and lead rider. Lis
 
 | Party | Stops in order | Distance | Base | Shared time |
 |---|---|---:|---:|---:|
-| Pier Double Act | Mina at Punchline Pier → Zane at Switchboard Cinema | 600 m | $170 | 34 s |
-| Tin Finch Press | Sol at Tin Finch Station → Dex at Blue Comet Courts → Wren at Highwire Theater | 1000 m | $250 | 48 s |
-| Foamcrest Relay | Kit at Foamcrest Pool → Rio at Sundial Beach → Cruz at Ribbonfish Wharf → Luz at Hullabaloo Docks | 1400 m | $330 | 61 s |
+| Pier Double Act | Mina at Punchline Pier → Zane at Switchboard Cinema | 600 m | $170 | 38 s |
+| Tin Finch Press | Sol at Tin Finch Station → Dex at Blue Comet Courts → Wren at Highwire Theater | 1000 m | $250 | 59 s |
+| Foamcrest Relay | Kit at Foamcrest Pool → Rio at Sundial Beach → Cruz at Ribbonfish Wharf → Luz at Hullabaloo Docks | 1400 m | $330 | 80 s |
 
 ### Payout and tips
 
-- Sum roadDistance from pickup through consecutive stops. Call quote(meters) once for {meters, tier, baseCents, seconds}. Base is 5,000 cents plus 20 per meter. Customer budget is 14 seconds plus distance divided by 30 m/s, rounded up. Apply the flag charge and time allowance once per party.
+- Sum roadDistance from pickup through consecutive stops. Call quote(meters) once for {meters, tier, baseCents, seconds}. Base is 5,000 cents plus 20 per meter. Customer budget is 6 seconds plus distance divided by 19 m/s, rounded up. Apply the flag charge and time allowance once per party.
 - Award `speed` (25 cents) every continuous rules.speedSeconds (2 s) at or above rules.speedMps (30 m/s). Clear progress below threshold, on impact and when changing fares. Award `near-miss` (25) per clean close pass, `drift` (50) per sustained slide interval and `jump` (100) once on landing after qualifying airtime.
 - Multiply each tip by (1 + previous combo × 0.5) and riders still aboard, round to cents, then increment combo. No combo timeout or cap. Send `collision` on impact to reset combo to zero while retaining pending tips.
-- Remaining seconds pay 200 cents each, rounded to cents. At least 50% remaining earns Speedy (+5 s), at least 20% Normal (+2 s), otherwise Slow (+0 s) while positive.
-- Picking up adds the tier's `pickupSeconds` to the main clock when boarding ends, on top of the drop-off seconds. Values are whole, never fall as fares get longer, and stay below Speedy; `validateContent` checks this. Groups get it once, by the class of the whole route. The customer budget and all money are unaffected.
+- Remaining seconds pay 200 cents each, rounded to cents. At least 45% remaining earns Speedy (+5 s), at least 20% Normal (+2 s), otherwise Slow (+0 s) while positive. `settle` multiplies those seconds by the class's `clockScale`: 1 to 5 from red to green, so a Speedy green gives +25 s. Groups use the class of the whole route. Why these numbers: docs/CRAZY-TAXI-RESEARCH.md §9.
+- Picking up adds the tier's `pickupSeconds` to the main clock when boarding ends, on top of the drop-off seconds. Values are whole, never fall as fares get longer, and stay below the same class's Speedy drop-off; `validateContent` checks this. Groups get it once, by the class of the whole route. The customer budget and all money are unaffected.
 - rules.licenses lists inclusive minimum cents and labels in ascending order. Zero earns No License. E starts at one cent and Crazy at $20,000.
 
 Run `node --test tests/*.test.mjs` from the repository root using Node 24. Update boundary expectations alongside intentional tuning changes.

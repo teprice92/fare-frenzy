@@ -44,6 +44,198 @@
    "file": "delivery.mp3.b64.txt",
    "seconds": 0.88
   },
+  "driver-bram-near-miss": {
+   "file": "driver-bram-near-miss.mp3.b64.txt",
+   "seconds": 1.23
+  },
+  "driver-bram-near-miss-2": {
+   "file": "driver-bram-near-miss-2.mp3.b64.txt",
+   "seconds": 2.09
+  },
+  "driver-bram-pickup": {
+   "file": "driver-bram-pickup.mp3.b64.txt",
+   "seconds": 2.28
+  },
+  "driver-bram-pickup-2": {
+   "file": "driver-bram-pickup-2.mp3.b64.txt",
+   "seconds": 1.65
+  },
+  "driver-bram-shift-end": {
+   "file": "driver-bram-shift-end.mp3.b64.txt",
+   "seconds": 1.96
+  },
+  "driver-bram-shift-end-2": {
+   "file": "driver-bram-shift-end-2.mp3.b64.txt",
+   "seconds": 2.43
+  },
+  "driver-kip-near-miss": {
+   "file": "driver-kip-near-miss.mp3.b64.txt",
+   "seconds": 1.6
+  },
+  "driver-kip-near-miss-2": {
+   "file": "driver-kip-near-miss-2.mp3.b64.txt",
+   "seconds": 2.29
+  },
+  "driver-kip-pickup": {
+   "file": "driver-kip-pickup.mp3.b64.txt",
+   "seconds": 1.81
+  },
+  "driver-kip-pickup-2": {
+   "file": "driver-kip-pickup-2.mp3.b64.txt",
+   "seconds": 1.95
+  },
+  "driver-kip-shift-end": {
+   "file": "driver-kip-shift-end.mp3.b64.txt",
+   "seconds": 2.23
+  },
+  "driver-kip-shift-end-2": {
+   "file": "driver-kip-shift-end-2.mp3.b64.txt",
+   "seconds": 2.18
+  },
+  "driver-nori-near-miss": {
+   "file": "driver-nori-near-miss.mp3.b64.txt",
+   "seconds": 1.83
+  },
+  "driver-nori-near-miss-2": {
+   "file": "driver-nori-near-miss-2.mp3.b64.txt",
+   "seconds": 1.83
+  },
+  "driver-nori-pickup": {
+   "file": "driver-nori-pickup.mp3.b64.txt",
+   "seconds": 2.18
+  },
+  "driver-nori-pickup-2": {
+   "file": "driver-nori-pickup-2.mp3.b64.txt",
+   "seconds": 2.09
+  },
+  "driver-nori-shift-end": {
+   "file": "driver-nori-shift-end.mp3.b64.txt",
+   "seconds": 2.68
+  },
+  "driver-nori-shift-end-2": {
+   "file": "driver-nori-shift-end-2.mp3.b64.txt",
+   "seconds": 2.55
+  },
+  "driver-orris-near-miss": {
+   "file": "driver-orris-near-miss.mp3.b64.txt",
+   "seconds": 1.07
+  },
+  "driver-orris-near-miss-2": {
+   "file": "driver-orris-near-miss-2.mp3.b64.txt",
+   "seconds": 1.72
+  },
+  "driver-orris-pickup": {
+   "file": "driver-orris-pickup.mp3.b64.txt",
+   "seconds": 2.1
+  },
+  "driver-orris-pickup-2": {
+   "file": "driver-orris-pickup-2.mp3.b64.txt",
+   "seconds": 2.19
+  },
+  "driver-orris-shift-end": {
+   "file": "driver-orris-shift-end.mp3.b64.txt",
+   "seconds": 2.58
+  },
+  "driver-orris-shift-end-2": {
+   "file": "driver-orris-shift-end-2.mp3.b64.txt",
+   "seconds": 2.39
+  },
+  "driver-pippa-near-miss": {
+   "file": "driver-pippa-near-miss.mp3.b64.txt",
+   "seconds": 1.53
+  },
+  "driver-pippa-near-miss-2": {
+   "file": "driver-pippa-near-miss-2.mp3.b64.txt",
+   "seconds": 1.19
+  },
+  "driver-pippa-pickup": {
+   "file": "driver-pippa-pickup.mp3.b64.txt",
+   "seconds": 1.53
+  },
+  "driver-pippa-pickup-2": {
+   "file": "driver-pippa-pickup-2.mp3.b64.txt",
+   "seconds": 1.89
+  },
+  "driver-pippa-shift-end": {
+   "file": "driver-pippa-shift-end.mp3.b64.txt",
+   "seconds": 2.25
+  },
+  "driver-pippa-shift-end-2": {
+   "file": "driver-pippa-shift-end-2.mp3.b64.txt",
+   "seconds": 2.34
+  },
+  "driver-suzu-near-miss": {
+   "file": "driver-suzu-near-miss.mp3.b64.txt",
+   "seconds": 1.23
+  },
+  "driver-suzu-near-miss-2": {
+   "file": "driver-suzu-near-miss-2.mp3.b64.txt",
+   "seconds": 1.27
+  },
+  "driver-suzu-pickup": {
+   "file": "driver-suzu-pickup.mp3.b64.txt",
+   "seconds": 2.36
+  },
+  "driver-suzu-pickup-2": {
+   "file": "driver-suzu-pickup-2.mp3.b64.txt",
+   "seconds": 2.85
+  },
+  "driver-suzu-shift-end": {
+   "file": "driver-suzu-shift-end.mp3.b64.txt",
+   "seconds": 2.46
+  },
+  "driver-suzu-shift-end-2": {
+   "file": "driver-suzu-shift-end-2.mp3.b64.txt",
+   "seconds": 2.69
+  },
+  "driver-tansy-near-miss": {
+   "file": "driver-tansy-near-miss.mp3.b64.txt",
+   "seconds": 1.16
+  },
+  "driver-tansy-near-miss-2": {
+   "file": "driver-tansy-near-miss-2.mp3.b64.txt",
+   "seconds": 1.36
+  },
+  "driver-tansy-pickup": {
+   "file": "driver-tansy-pickup.mp3.b64.txt",
+   "seconds": 2.11
+  },
+  "driver-tansy-pickup-2": {
+   "file": "driver-tansy-pickup-2.mp3.b64.txt",
+   "seconds": 2.45
+  },
+  "driver-tansy-shift-end": {
+   "file": "driver-tansy-shift-end.mp3.b64.txt",
+   "seconds": 2.04
+  },
+  "driver-tansy-shift-end-2": {
+   "file": "driver-tansy-shift-end-2.mp3.b64.txt",
+   "seconds": 2.35
+  },
+  "driver-velva-near-miss": {
+   "file": "driver-velva-near-miss.mp3.b64.txt",
+   "seconds": 0.93
+  },
+  "driver-velva-near-miss-2": {
+   "file": "driver-velva-near-miss-2.mp3.b64.txt",
+   "seconds": 1.82
+  },
+  "driver-velva-pickup": {
+   "file": "driver-velva-pickup.mp3.b64.txt",
+   "seconds": 2.02
+  },
+  "driver-velva-pickup-2": {
+   "file": "driver-velva-pickup-2.mp3.b64.txt",
+   "seconds": 1.67
+  },
+  "driver-velva-shift-end": {
+   "file": "driver-velva-shift-end.mp3.b64.txt",
+   "seconds": 2.64
+  },
+  "driver-velva-shift-end-2": {
+   "file": "driver-velva-shift-end-2.mp3.b64.txt",
+   "seconds": 2.79
+  },
   "dropoff": {
    "file": "dropoff.mp3.b64.txt",
    "seconds": 0.68
@@ -134,183 +326,183 @@
   },
   "voice-daredevil-delivery": {
    "file": "voice-daredevil-delivery.mp3.b64.txt",
-   "seconds": 1.84
+   "seconds": 1.77
   },
   "voice-daredevil-pickup-florence": {
    "file": "voice-daredevil-pickup-florence.mp3.b64.txt",
-   "seconds": 1.6
+   "seconds": 1.57
   },
   "voice-daredevil-pickup-kitebay": {
    "file": "voice-daredevil-pickup-kitebay.mp3.b64.txt",
-   "seconds": 1.52
+   "seconds": 1.43
   },
   "voice-daredevil-pickup-lasvegas": {
    "file": "voice-daredevil-pickup-lasvegas.mp3.b64.txt",
-   "seconds": 1.6
+   "seconds": 1.53
   },
   "voice-daredevil-pickup-tokyo": {
    "file": "voice-daredevil-pickup-tokyo.mp3.b64.txt",
-   "seconds": 1.6
+   "seconds": 1.51
   },
   "voice-daredevil-scared": {
    "file": "voice-daredevil-scared.mp3.b64.txt",
-   "seconds": 2.48
+   "seconds": 2.26
   },
   "voice-daredevil-thrilled": {
    "file": "voice-daredevil-thrilled.mp3.b64.txt",
-   "seconds": 2.8
+   "seconds": 2.75
   },
   "voice-daredevil-timeout": {
    "file": "voice-daredevil-timeout.mp3.b64.txt",
-   "seconds": 2
+   "seconds": 1.93
   },
   "voice-daredevil-tip": {
    "file": "voice-daredevil-tip.mp3.b64.txt",
-   "seconds": 1.68
+   "seconds": 1.45
   },
   "voice-hurried-delivery": {
    "file": "voice-hurried-delivery.mp3.b64.txt",
-   "seconds": 1.84
+   "seconds": 1.76
   },
   "voice-hurried-pickup-florence": {
    "file": "voice-hurried-pickup-florence.mp3.b64.txt",
-   "seconds": 1.36
+   "seconds": 1.24
   },
   "voice-hurried-pickup-kitebay": {
    "file": "voice-hurried-pickup-kitebay.mp3.b64.txt",
-   "seconds": 1.44
+   "seconds": 1.18
   },
   "voice-hurried-pickup-lasvegas": {
    "file": "voice-hurried-pickup-lasvegas.mp3.b64.txt",
-   "seconds": 1.04
+   "seconds": 0.84
   },
   "voice-hurried-pickup-tokyo": {
    "file": "voice-hurried-pickup-tokyo.mp3.b64.txt",
-   "seconds": 1.52
+   "seconds": 1.28
   },
   "voice-hurried-scared": {
    "file": "voice-hurried-scared.mp3.b64.txt",
-   "seconds": 2.08
+   "seconds": 1.84
   },
   "voice-hurried-thrilled": {
    "file": "voice-hurried-thrilled.mp3.b64.txt",
-   "seconds": 2.24
+   "seconds": 2.08
   },
   "voice-hurried-timeout": {
    "file": "voice-hurried-timeout.mp3.b64.txt",
-   "seconds": 2.16
+   "seconds": 2.03
   },
   "voice-hurried-tip": {
    "file": "voice-hurried-tip.mp3.b64.txt",
-   "seconds": 1.36
+   "seconds": 1.12
   },
   "voice-observer-delivery": {
    "file": "voice-observer-delivery.mp3.b64.txt",
-   "seconds": 2.56
+   "seconds": 2.43
   },
   "voice-observer-pickup-florence": {
    "file": "voice-observer-pickup-florence.mp3.b64.txt",
-   "seconds": 1.36
+   "seconds": 1.26
   },
   "voice-observer-pickup-kitebay": {
    "file": "voice-observer-pickup-kitebay.mp3.b64.txt",
-   "seconds": 1.52
+   "seconds": 1.41
   },
   "voice-observer-pickup-lasvegas": {
    "file": "voice-observer-pickup-lasvegas.mp3.b64.txt",
-   "seconds": 1.36
+   "seconds": 1.24
   },
   "voice-observer-pickup-tokyo": {
    "file": "voice-observer-pickup-tokyo.mp3.b64.txt",
-   "seconds": 1.44
+   "seconds": 1.36
   },
   "voice-observer-scared": {
    "file": "voice-observer-scared.mp3.b64.txt",
-   "seconds": 1.68
+   "seconds": 1.64
   },
   "voice-observer-thrilled": {
    "file": "voice-observer-thrilled.mp3.b64.txt",
-   "seconds": 2.32
+   "seconds": 2.24
   },
   "voice-observer-timeout": {
    "file": "voice-observer-timeout.mp3.b64.txt",
-   "seconds": 2.24
+   "seconds": 2.18
   },
   "voice-observer-tip": {
    "file": "voice-observer-tip.mp3.b64.txt",
-   "seconds": 1.76
+   "seconds": 1.69
   },
   "voice-performer-delivery": {
    "file": "voice-performer-delivery.mp3.b64.txt",
-   "seconds": 2.24
+   "seconds": 2.21
   },
   "voice-performer-pickup-florence": {
    "file": "voice-performer-pickup-florence.mp3.b64.txt",
-   "seconds": 1.76
+   "seconds": 1.63
   },
   "voice-performer-pickup-kitebay": {
    "file": "voice-performer-pickup-kitebay.mp3.b64.txt",
-   "seconds": 1.6
+   "seconds": 1.32
   },
   "voice-performer-pickup-lasvegas": {
    "file": "voice-performer-pickup-lasvegas.mp3.b64.txt",
-   "seconds": 1.68
+   "seconds": 1.44
   },
   "voice-performer-pickup-tokyo": {
    "file": "voice-performer-pickup-tokyo.mp3.b64.txt",
-   "seconds": 1.44
+   "seconds": 1.17
   },
   "voice-performer-scared": {
    "file": "voice-performer-scared.mp3.b64.txt",
-   "seconds": 2.8
+   "seconds": 2.67
   },
   "voice-performer-thrilled": {
    "file": "voice-performer-thrilled.mp3.b64.txt",
-   "seconds": 2
+   "seconds": 1.89
   },
   "voice-performer-timeout": {
    "file": "voice-performer-timeout.mp3.b64.txt",
-   "seconds": 2.24
+   "seconds": 2
   },
   "voice-performer-tip": {
    "file": "voice-performer-tip.mp3.b64.txt",
-   "seconds": 2
+   "seconds": 1.75
   },
   "voice-regular-delivery": {
    "file": "voice-regular-delivery.mp3.b64.txt",
-   "seconds": 2.24
+   "seconds": 2.12
   },
   "voice-regular-pickup-florence": {
    "file": "voice-regular-pickup-florence.mp3.b64.txt",
-   "seconds": 1.68
+   "seconds": 1.43
   },
   "voice-regular-pickup-kitebay": {
    "file": "voice-regular-pickup-kitebay.mp3.b64.txt",
-   "seconds": 1.92
+   "seconds": 1.68
   },
   "voice-regular-pickup-lasvegas": {
    "file": "voice-regular-pickup-lasvegas.mp3.b64.txt",
-   "seconds": 2
+   "seconds": 1.93
   },
   "voice-regular-pickup-tokyo": {
    "file": "voice-regular-pickup-tokyo.mp3.b64.txt",
-   "seconds": 2.16
+   "seconds": 1.94
   },
   "voice-regular-scared": {
    "file": "voice-regular-scared.mp3.b64.txt",
-   "seconds": 2.32
+   "seconds": 2.05
   },
   "voice-regular-thrilled": {
    "file": "voice-regular-thrilled.mp3.b64.txt",
-   "seconds": 2.32
+   "seconds": 2.07
   },
   "voice-regular-timeout": {
    "file": "voice-regular-timeout.mp3.b64.txt",
-   "seconds": 1.12
+   "seconds": 0.98
   },
   "voice-regular-tip": {
    "file": "voice-regular-tip.mp3.b64.txt",
-   "seconds": 2.08
+   "seconds": 1.97
   },
   "wind": {
    "file": "wind.mp3.b64.txt",

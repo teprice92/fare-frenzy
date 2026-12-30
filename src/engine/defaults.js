@@ -14,12 +14,12 @@ const city = {
 };
 const traffic = { carsPerRoadKm: 4, maxCars: 60, spawnMin: 100, spawnMax: 350, despawn: 420, minGap: 18, intersectionClearance: 24, speedMin: 8, speedMax: 15 };
 
-const tiers = [['red', 0, '#ff4040', 15, 2], ['orange', 400, '#ff9226', 13, 2], ['yellow', 800, '#ffe340', 11, 3], ['light-green', 1200, '#a6ed42', 9, 3], ['green', 1600, '#19cb68', 7, 4]]
-  .map(([id, minMeters, color, radius, pickupSeconds]) => ({ id, minMeters, color, radius, pickupSeconds }));
+const tiers = [['red', 0, '#ff4040', 15, 2, 1], ['orange', 400, '#ff9226', 13, 3, 2], ['yellow', 800, '#ffe340', 11, 4, 3], ['light-green', 1200, '#a6ed42', 9, 5, 4], ['green', 1600, '#19cb68', 7, 6, 5]]
+  .map(([id, minMeters, color, radius, pickupSeconds, clockScale]) => ({ id, minMeters, color, radius, pickupSeconds, clockScale }));
 const rules = {
-  startSeconds: 60, flagCents: 5000, centsPerMeter: 20, boardingAllowance: 14, metersPerSecond: 30, centsPerSecond: 200, speedMps: 30, speedSeconds: 2,
+  startSeconds: 60, flagCents: 5000, centsPerMeter: 20, boardingAllowance: 6, metersPerSecond: 19, centsPerSecond: 200, speedMps: 30, speedSeconds: 2,
   tips: { speed: 25, jump: 100, drift: 50, 'near-miss': 25 }, comboStep: 0.5,
-  ratings: [{ rating: 'Speedy', fraction: 0.5, addSeconds: 5 }, { rating: 'Normal', fraction: 0.2, addSeconds: 2 }, { rating: 'Slow', fraction: 0, addSeconds: 0 }],
+  ratings: [{ rating: 'Speedy', fraction: 0.45, addSeconds: 5 }, { rating: 'Normal', fraction: 0.2, addSeconds: 2 }, { rating: 'Slow', fraction: 0, addSeconds: 0 }],
   licenses: [[0, 'No License'], [1, 'E'], [100000, 'D'], [200000, 'C'], [300000, 'B'], [400000, 'A'], [500000, 'S'], [1000000, 'Legend'], [2000000, 'Frenzy']],
 };
 const passengers = [['Dot', 'red'], ['Marcus', 'orange'], ['Juno', 'yellow'], ['Pavel', 'red'], ['Ines', 'orange'], ['Walt', 'yellow'], ['Kiki', 'light-green'], ['Otis', 'red'], ['Bram', 'green']]
@@ -31,10 +31,10 @@ function stunt({ combo = 0, tipsCents = 0 }, event, aboard = 1) {
   if (event === 'collision') return { combo: 0, tipsCents };
   return { combo: combo + 1, tipsCents: tipsCents + Math.round(rules.tips[event] * (1 + combo * rules.comboStep) * aboard) };
 }
-function settle({ baseCents, seconds }, remaining, tipsCents = 0, fixed = false) {
+function settle({ baseCents, seconds, tier }, remaining, tipsCents = 0, fixed = false) {
   if (remaining <= 0) return { rating: 'Bad', payoutCents: 0, bonusCents: 0, addSeconds: 0 };
   const { rating, addSeconds } = rules.ratings.find((r) => remaining / seconds >= r.fraction), bonusCents = Math.round(remaining * rules.centsPerSecond);
-  return { rating, payoutCents: baseCents + tipsCents + bonusCents, bonusCents, addSeconds: fixed ? 0 : addSeconds };
+  return { rating, payoutCents: baseCents + tipsCents + bonusCents, bonusCents, addSeconds: fixed ? 0 : addSeconds * (tiers.find((t) => t.id === tier)?.clockScale ?? 1) };
 }
 const license = (cents) => rules.licenses.findLast(([min]) => cents >= min)[1];
 const groups = [['Night Shift', 'stop-10', [['juno', '11'], ['pavel', '22'], ['ines', '33']]], ['Two for the Pier', 'stop-52', [['marcus', '42'], ['bram', '44']]]]

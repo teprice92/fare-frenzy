@@ -15,7 +15,7 @@ export const STYLES = {
     const dark = new THREE.Color(color).multiplyScalar(0.45).getStyle(); g.add(plate([[0, 1.3], [0.8, -0.35], [0, -0.85], [-0.8, -0.35]], 0.14, color));
     for (const p of [[[0.07, 1.05], [0.07, -0.75], [-0.07, -0.75], [-0.07, 1.05]], [[0.7, -0.28], [0.7, -0.4], [-0.7, -0.4], [-0.7, -0.28]]]) { const m = plate(p, 0.22, dark); m.userData.trim = true; g.add(m); }
     g.tail = [0, 1, 2].map((k) => { const m = plate([[0, 0], [0.26, 0.14], [0.26, -0.14], [0, 0], [-0.26, 0.14], [-0.26, -0.14]], 0.08, k % 2 ? color : '#ff5d8f'); m.position.z = -1.1 - k * 0.38; g.add(m); return m; });
-    return g;
+    g.scale.setScalar(0.8); return g;
   },
 };
 /** A dark edge round a built-in arrow, so it reads against pale sky and bright buildings alike. */
@@ -67,7 +67,7 @@ export class Arrow {
     } catch (e) { console.warn(`[fare-frenzy] arrow model not loaded, using the built-in one: ${e.message}`); }
   }
   dispose() { this.gone = true; this.group.traverse((o) => o.geometry?.dispose()); }
-  /** Floats high in view, clear of the road, turned towards the target in the world. */
+  /** Floats just over the horizon, above the cab, lying almost flat like a sign on an unseen table, so the tip reads as left, right, ahead or behind and never as up. */
   update(camera, car, target, dt, time) {
     // Inside the zone a bearing means nothing and would only spin: the HUD says STOP HERE instead.
     const on = !!target && Math.hypot(target.x - car.x, target.z - car.z) > (target.radius || 0);
@@ -75,10 +75,12 @@ export class Arrow {
     const cam = Math.atan2(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]);
     const want = Math.atan2(target.x - car.x, target.z - car.z) - cam;
     this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-12 * dt));
-    const up = Math.tan((camera.fov * Math.PI) / 360) * 9 * 0.66;
-    this.group.position.set(0, up, -9).applyMatrix4(camera.matrixWorld); this.group.quaternion.copy(camera.quaternion).multiply(TILT);
-    this.spin.rotation.y = this.yaw + Math.PI; this.spin.scale.setScalar(0.92 + Math.sin(time * 5) * 0.03);
+    const height = camera.aspect < 1 ? HEIGHT_TALL : HEIGHT, half = Math.tan((camera.fov * Math.PI) / 360), size = Math.min(1, camera.aspect) * half * AWAY * 0.26;   // as big on a wide lens as on a long one
+    this.group.position.set(0, half * AWAY * height, -AWAY).applyMatrix4(camera.matrixWorld); this.group.quaternion.copy(camera.quaternion).multiply(TILT.setFromAxisAngle(SIDE, Math.atan(half * height) + LEAN));
+    this.spin.rotation.y = this.yaw + Math.PI; this.spin.scale.setScalar(size * (1 + (this.still ? 0 : Math.sin(time * 5) * 0.03)));
     this.tail?.forEach((m, k) => { m.position.x = Math.sin(time * 7 - k * 0.9) * 0.12 * (k + 1); });
   }
 }
-const TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
+/** Metres ahead of the lens, height in view (0 the middle, 1 the top edge; lower on a phone held upright, where the HUD fills the top third), and how far its top face turns up to meet the eye, in radians: 0 is edge-on, a quarter turn points at the sky. */
+export const AWAY = 9, HEIGHT = 0.47, HEIGHT_TALL = 0.22, LEAN = 0.44;
+const TILT = new THREE.Quaternion(), SIDE = new THREE.Vector3(1, 0, 0);

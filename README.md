@@ -2,7 +2,7 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
-**Version 0.10.1**: full screen, from the title, the pause menu or F.
+**Version 0.11.0**: clearer menus, an arrow that lies flat and points where to go, and a shift clock that fast driving can really stretch.
 
 **Version 0.10.0**: cabbies who talk back. Each of the eight has something to say to whoever gets in, at a close call and at the end of a shift. All eight cabs and their riders are now real 3D models. Drivers and cabs all drive and pay the same, so choose the one you like.
 
@@ -31,7 +31,7 @@ Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and 
 Then open http://localhost:8000.
 
 - **DRIVER:** START SHIFT and FREE DRIVE both ask who is driving. Left and right to choose, Enter to go. Your last pick is remembered.
-- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Speedy adds 5 seconds, Normal adds 2.
+- **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Every pickup adds a little time, 2 to 6 seconds. The drop-off adds the rest, by how fast you were: on a red fare Speedy adds 5 seconds, Normal 2 and Slow none, and each longer class gives more, up to 25 for a Speedy green. The bar on the fare card shows what stopping now would add.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.

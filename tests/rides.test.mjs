@@ -44,7 +44,7 @@ for (const [name, content] of Object.entries(sets)) {
   })
   test(`${name}: a pickup adds its class's seconds to the shift clock, once, and never in free drive`, () => {
     const speedy = content.rules.ratings[0].addSeconds
-    assert.deepEqual(content.tiers.map((t) => t.pickupSeconds), [2, 2, 3, 3, 4]); assert.ok(content.tiers.every((t) => t.pickupSeconds < speedy))
+    assert.deepEqual(content.tiers.map((t) => t.pickupSeconds), [2, 3, 4, 5, 6]); assert.deepEqual(content.tiers.map((t) => t.clockScale), [1, 2, 3, 4, 5]); assert.ok(content.tiers.every((t) => t.pickupSeconds < speedy * t.clockScale))
     const picks = [...content.tiers.map((t) => (w) => w.tier.id === t.id && solo(w)), group]; let checked = 0
     for (const want of picks) for (const free of [false, true]) {
       const shift = new Shift(content, rng(4), { free, clock: 100 }), car = idle(), fare = shift.waiting.find(want); if (!fare) continue

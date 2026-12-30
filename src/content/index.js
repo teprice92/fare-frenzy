@@ -84,7 +84,8 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
       (i ? positive(t.minMeters) && t.minMeters > tiers[i-1].minMeters &&
         t.radius < tiers[i-1].radius : t.minMeters === 0)), 'Invalid tiers')
   check(tiers.every((t,i) => Number.isInteger(t.pickupSeconds) && t.pickupSeconds > 0 &&
-    t.pickupSeconds < rules.ratings[0].addSeconds && (!i || t.pickupSeconds >= tiers[i-1].pickupSeconds)),
+    Number.isInteger(t.clockScale) && t.clockScale > 0 && (!i || t.clockScale >= tiers[i-1].clockScale) &&
+    t.pickupSeconds < rules.ratings[0].addSeconds * t.clockScale && (!i || t.pickupSeconds >= tiers[i-1].pickupSeconds)),
     'Invalid pickup seconds')
   check(['speed','jump','drift','near-miss'].every(k => positive(rules.tips[k])) &&
     [rules.speedMps,rules.speedSeconds,rules.startSeconds,rules.flagCents,rules.centsPerMeter,rules.boardingAllowance,

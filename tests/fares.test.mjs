@@ -40,7 +40,7 @@ test('Kite Bay parties use distinct ordered stops and one whole-route quote', ()
     }
     assert.equal(fare.meters, distance)
     assert.equal(fare.baseCents, 5000 + 20 * distance)
-    assert.equal(fare.seconds, 14 + Math.ceil(distance / 30))
+    assert.equal(fare.seconds, 6 + Math.ceil(distance / 19))
     for (const key of ['destinationId', 'passengerId']) {
       const bad = structuredClone(fare)
       bad.stops[1][key] = bad.stops[0][key]

@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.10.1 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.11.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,20 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.11.0 menus, arrow, time
+
+**Menus.** `menuView.js` draws every button. `Game.items()` rows are now `[label, on OK, on left and right, options]`, and the options say what the row is: `kind: 'primary'` (one per screen, solid yellow whether or not it is selected), `kind: 'leave'`, `icon`, `sub`, `value`, `half` (two on a line), `group` (starts a block under that heading) and `html` for rows that are not buttons (maps, portraits). Selected is a white frame with a pointer, so it never looks like the main action. Up and down go through every row in order. Left and right do what the row does, or else step to the button beside it. Buttons are at least 44 px high on every screen size. On long screens BACK (garage) and the results buttons stay in view while the rest scrolls.
+
+**Arrow.** It used to lean 69 degrees back from the lens high in the sky, so straight ahead was drawn as straight up. `HEIGHT`, `LEAN` and `AWAY` in `arrow.js` now place it just over the horizon, above the cab, turned 25 degrees up from the line of sight whatever the lens does. On an upright phone it sits lower (`HEIGHT_TALL`), under the HUD. Ahead is drawn short and with perspective, left and right long and level. One rule serves all five styles, because the models are laid flat with the tip along +z when they load. The kite is 0.8 of its old size to make room for its tail.
+
+**Time.** docs/CRAZY-TAXI-RESEARCH.md §9 has the reasoning and the before and after tables. `tiers[].clockScale` is new and multiplies the drop-off seconds; `settle` looks the class up from the fare. `defaults.js` carries the same numbers. The fare card's bar says what stopping now would add (`SPEEDY +10s`), and seconds appear beside the shift clock with their reason: `PICKUP`, or the rating. Run `node tools/sim-economy.mjs` (`--root` for another checkout) before and after changing any of it.
+
+Driving, camera, traffic and `input.js` are identical to v0.10.1.
+
+**Checked.** `node --test tests/*.test.mjs`: 158 of 158. New: `tests/menus.test.mjs` (rows, stepping sideways, where the arrow's tip goes on three lenses) and two economy tests in `tests/content.test.mjs`. In headless Chromium with software rendering: every menu at 1440x900, 390x844 and 844x390, title and results also at 1280x720; keys and mouse through title, garage, drivers and pause; all five arrows ahead, left, right and behind. Pictures are `docs/fare-frenzy-v011-*.png`, not in git, like the earlier ones.
+
+Not checked: a real GPU, phone or gamepad, and a person's feel for the new clock. The web font could not load in the test browser, so the pictures show a wider stand-in. On an upright phone the meter still overlaps the fare card, as it did before.
 
 ## v0.10.1 full screen
 
@@ -339,7 +353,7 @@ The rules, prices and parties are content (`docs/CONTENT.md`). This is what the 
 
 **Combo.** Only a hard collision takes it. Tips already on the meter stay. `HARD` in `shift.js` sets the closing speeds: 4 m/s for traffic (was 2.5) and 8 m/s for walls (walls never counted before). The content guide says to send `collision` on impact; the engine sends it only for these hard ones. A crash counts once per 0.6 s.
 
-**Guidance.** Arrow, card edge, drop-off zone and its beam all use `city.arrow.color`, so one colour means "go here". The arrow draws on top of everything, and the built-in styles have a dark edge; GLB arrows keep their own look. Distance sits above the arrow (not on touch screens, where the card has it). Inside the zone the arrow gives way to STOP HERE. The card shows the fare in its class colour, a dot per stop, and the next stop.
+**Guidance.** Arrow, card edge, drop-off zone and its beam all use `city.arrow.color`, so one colour means "go here". The arrow draws on top of everything, and the built-in styles have a dark edge; GLB arrows keep their own look. Since v0.11 it lies nearly flat just over the horizon. Distance sits above the arrow (not on touch screens, where the card has it). Inside the zone the arrow gives way to STOP HERE. The card shows the fare in its class colour, a dot per stop, and the next stop.
 
 ## v0.1.2 body roll
 

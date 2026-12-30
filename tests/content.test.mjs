@@ -42,7 +42,7 @@ test('inclusive distance thresholds, increasing prices, shrinking rings', () => 
       assert.ok(tiers[i].radius < tiers[i-1].radius)
     }
   })
-  assert.deepEqual(quote(600), {meters:600, tier:'orange', baseCents:17000, seconds:34})
+  assert.deepEqual(quote(600), {meters:600, tier:'orange', baseCents:17000, seconds:38})
   for (const v of [-1, NaN, Infinity]) assert.throws(() => quote(v))
 })
 
@@ -61,7 +61,8 @@ test('mixed combo escalates, collision keeps tips, groups scale by riders aboard
 
 test('cash bonus and clock extension are independent, expiry forfeits everything', () => {
   const f = quote(180)
-  for (const [left,rating,add] of [[10,'Speedy',5],[9.9,'Normal',2],[4,'Normal',2],[3,'Slow',0]]) {
+  assert.equal(f.seconds, 16)
+  for (const [left,rating,add] of [[7.2,'Speedy',5],[7.1,'Normal',2],[3.2,'Normal',2],[3,'Slow',0]]) {
     const bonusCents = left * 200
     const result = {rating, bonusCents, payoutCents: 8600 + 75 + bonusCents, addSeconds:add}
     assert.deepEqual(settle(f,left,75), result)
@@ -69,7 +70,19 @@ test('cash bonus and clock extension are independent, expiry forfeits everything
   }
   for (const left of [0,-0.01])
     assert.deepEqual(settle(f,left,75), {rating:'Bad',bonusCents:0,payoutCents:0,addSeconds:0})
-  assert.throws(() => settle(f,21))
+  assert.throws(() => settle(f,17))
+})
+
+test('drop-off seconds grow with the class; every Speedy beats its own pickup; an unknown class counts as red', () => {
+  const got = tiers.map(t => { const f = quote(t.minMeters); return [1, 0.3, 0.1].map(k => settle(f, f.seconds * k).addSeconds) })
+  assert.deepEqual(got, [[5,2,0],[10,4,0],[15,6,0],[20,8,0],[25,10,0]])
+  tiers.forEach((t,i) => { assert.ok(t.pickupSeconds < got[i][0]); assert.equal(settle(quote(t.minMeters), 1, 0, true).addSeconds, 0) })
+  assert.equal(settle({baseCents:100, seconds:10}, 10).addSeconds, 5)
+})
+
+test('one pace earns Speedy on short and long fares alike, and a stroll never does', () => {
+  const rate = (m, pace) => { const f = quote(m), left = f.seconds - 3 - m / pace; return left <= 0 ? 'Bad' : settle(f, left).rating }
+  for (const m of [150, 400, 800, 1200, 1800]) { assert.equal(rate(m, 38), 'Speedy', `${m} m`); assert.notEqual(rate(m, 24), 'Speedy', `${m} m`) }
 })
 
 test('license ladder down to the cent', () => {
