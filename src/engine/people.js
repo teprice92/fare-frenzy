@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { extend } from './carView.js';
 import { box, tint } from './geo.js';
 import { lookOf } from './look.js';
-import { loadPerson } from './models.js';
+import { loadPerson, slotOf } from './models.js';
 import { newPose } from './poses.js';
 
 const at = (g, x, y, z, color) => tint(g.translate(x, y, z), color);
@@ -146,6 +146,9 @@ export class Person {
   hat(on) { if (!this.model) this.bones[HAT].scale.setScalar(on ? 1 : 0.001); }
   dispose() { this.gone = true; this.group.removeFromParent(); this.mesh.skeleton.dispose(); }
 }
+
+/** A cabbie, as cabbie() in roster.js describes them: in the model the content names for them, once it is in; else, and until then, in the built-in shape. */
+export const driverPerson = (who) => new Person(who, slotOf('driver', who.model));
 
 /** Sidewalk crowd: one shape, one draw call. Legs, knees and arms swing on the graphics card; colours, sleeves, hats, hair and skirts come per person.
  *  aux.x is the part (0 body, 1 left leg, 2 right leg, 3 left arm, 4 right arm, 5 a cap, 6 long hair, 7 a skirt), aux.y whose colour it takes (0 shirt, 1 skin, 2 hair, 3 legs, 4 its own, 5 forearm: skin or sleeve). */

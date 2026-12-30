@@ -1,8 +1,8 @@
-# Fare Frenzy v0.10 content
+# Fare Frenzy v0.13 content
 
 ## Unreal model lookup
 
-Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. Driver meshes are unavailable. Keep the existing driver representation.
+Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. `driver.model` optionally names a driver mesh (only `Pippa` so far). Drivers without one keep the built-in shape.
 
 - Resolve the selected driver's `cab.model` against the twelve names in `cabModels`. Read `cab.livery` as art direction for the two existing decals. Keep the existing paint channels and roof sign. Use `cab.bodyStyle` for procedural fallback when a mesh is missing.
 - For each solo or group stop, find the rider by `stop.passengerId` in the active map's passengers. Look up `passengerModels[map.id][rider.persona]`. Kite Bay borrows models from all three regional sets. Use the existing rider look if the mesh is unavailable.
@@ -129,9 +129,32 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 - Group fares add groupName. Use stops.length for size and stops.length minus the current zero-based stop index for aboard. Start all riders together. On each intermediate drop, advance the index and update rider, destination and guidance. Keep the same timer and combo. Beyond the pickup seconds, award no money or seconds until the final stop. Timeout even on the last leg loses the whole fare.
 - validateContent(map = city, riders = passengers, cars = traffic) checks authoring constraints. validateFare(fare) checks references against shipped data and recomputes the quote. Both return true or throw. Generation runs both automatically.
 
+## Landmarks and features
+
+`withLandmarks(destinations, grid.width / 2, table)` in src/content/landmarks.js turns destinations into landmarks. A table row is `address: [kind, x, z]`, where x and z (1 or -1) pick the corner of the crossing: 1 is east or south. It adds `landmark`, `corner` and `drop`. Corners outside the last street stand on the shore. Give each a block that no shortcut, feature or other landmark uses. Names are ours: no real venues.
+
+- Las Vegas kinds: needle, parisTower, fountainLake, pyramid, vegasWheel, castle, volcano, welcomeSign
+- Tokyo kinds: redTower, skySpire, scramble, temple, robot, bayWheel, station
+- Florence kinds: courthouse, waterTower, missionChurch, grainSilo, mineHeadframe, desertWindmill, cactusGate
+- Kite Bay kinds: lighthouse, pierWheel, marinaCrane, cliffArch, boardwalkArch, aquariumDome, sewingNeedle
+
+`landmarkShare` is how often a fare is sent to a landmark when its pickup has one within its class.
+
+`city.features` lists things to jump. Each has `kind`, `name` (the banner), and `block: [column, row]` or `blocks`, counted from the northwest. `dir` (n, s, e, w) is the way it is driven.
+
+| Kind | What it is |
+|---|---|
+| site | Kicker over a 6 m deep pit with a ramp out |
+| rooftops | Three roofs with gaps |
+| corkscrew | Up round a parking garage and off the roof |
+| flyover | Over the street between two `blocks` along `dir`; `gap: true` leaves the middle out |
+| canal | Water through a row of `blocks`, a kicker in each |
+| wash | Dry river bed through a row of `blocks`, open at both ends |
+| pier | Boardwalk, pier, kicker and barge off the east shore. Coast maps only |
+
 ## Authoring Tokyo
 
-Select `maps.find(m => m.id === 'tokyo')`. The bundle binds `tokyo`, `tokyoPassengers` and `tokyoGroups` from src/content/tokyo.js. The 9 × 9 grid has 200 m blocks and four lanes across 32 m. The flat boulevard at x = 0 runs from Akihabara Gate at z = −800 through the arcade and shrine to Ginza Promenade at +800. Keep the first five destinations in billboard order. Pickups alternate with them every 200 m.
+Select `maps.find(m => m.id === 'tokyo')`. The bundle binds `tokyo`, `tokyoPassengers` and `tokyoGroups` from src/content/tokyo.js. The 9 × 9 grid has 200 m blocks and four lanes across 32 m. The flat boulevard at x = 0 runs from Akihabara Gate at z = −800 through the arcade and shrine to Ginza Clockhouse at +800. Keep the first five destinations in billboard order. Pickups alternate with them every 200 m.
 
 The 39 destinations, 40 pickups and inward ramps at 00 and 88 occupy separate crossings. Keep all three diagonal shortcuts clear. Pickup names are optional per map. When present, give every pickup a unique nonblank name. Continue to resolve fares by ID. Use fictional venues and shops.
 
@@ -207,9 +230,9 @@ Edit groups in fares.js. Each entry reserves a unique pickup and lead rider. Lis
 
 | Party | Stops in order | Distance | Base | Shared time |
 |---|---|---:|---:|---:|
-| Pier Double Act | Mina at Punchline Pier → Zane at Switchboard Cinema | 600 m | $170 | 38 s |
+| Pier Double Act | Mina at Ripple Aquarium → Zane at Switchboard Cinema | 600 m | $170 | 38 s |
 | Tin Finch Press | Sol at Tin Finch Station → Dex at Blue Comet Courts → Wren at Highwire Theater | 1000 m | $250 | 59 s |
-| Foamcrest Relay | Kit at Foamcrest Pool → Rio at Sundial Beach → Cruz at Ribbonfish Wharf → Luz at Hullabaloo Docks | 1400 m | $330 | 80 s |
+| Foamcrest Relay | Kit at Foamcrest Wheel → Rio at Sundial Boardwalk → Cruz at Ribbonfish Wharf → Luz at Hullabaloo Light | 1400 m | $330 | 80 s |
 
 ### Payout and tips
 

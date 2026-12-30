@@ -50,6 +50,14 @@ test('a rigged person comes out upright, life-size and with the joints the game 
   } finally { rmSync(d, { recursive: true }) }
 })
 
+test('a driver goes in like a rider: seated where told, teeth whitened, the mouth left whole', { skip: !python && 'no numpy or Pillow' }, () => {
+  const d = mkdtempSync(join(tmpdir(), 'ff-drv-')), out = join(d, 'out'), config = join(d, 'config.json')
+  try {
+    writeFileSync(join(d, 'SK_Driver_Nova.glb'), rigged()); writeFileSync(config, JSON.stringify({ 'driver-nova': { hip: 0.9, firm: 4, keep: [{ at: [0, 1.6, 0], size: [1, 0.4, 1] }], whiten: [{ at: [0, 1.6, 0], size: [0.2, 0.02, 1], smile: 2, value: [90, 130], tint: [0.4, 0.5], color: '#ffffff' }] } }))
+    const r = run(d, '--out', out, '--config', config, '--trace'); assert.equal(r.status, 0, r.stderr + r.stdout); const { models } = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8')); assert.deepEqual(Object.keys(models), ['driver-nova']); assert.equal(models['driver-nova'].hip, 0.9)
+  } finally { rmSync(d, { recursive: true }) }
+})
+
 // A skeleton with its arms straight out, and a person of it.
 const J = [['hips', -1, 0, 0.95], ['chest', 0, 0, 1.05], ['head', 1, 0, 1.5], ['armL', 1, 0.2, 1.4], ['foreL', 3, 0.45, 1.4], ['armR', 1, -0.2, 1.4], ['foreR', 5, -0.45, 1.4], ['legL', 0, 0.1, 0.9], ['shinL', 7, 0.12, 0.5], ['legR', 0, -0.1, 0.9], ['shinR', 9, -0.12, 0.5]]
 const make = (list) => { const bones = list.map(([name]) => Object.assign(new THREE.Bone(), { name })); list.forEach(([, up, x, y], i) => { const p = list[up]; bones[i].position.set(x - (p?.[2] || 0), y - (p?.[3] || 0), 0); if (p) bones[up].add(bones[i]) }); bones[0].updateMatrixWorld(true); const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()); m.add(bones[0]); m.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); for (const b of m.skeleton.boneInverses) b.multiply(new THREE.Matrix4().makeScale(2.1, 2.1, 2.1)); return m }   // packed corners: import-models.py puts their scale in the bind matrices
@@ -66,7 +74,7 @@ test('a body built with its arms out hangs them, waves and sits like everyone el
 test('riders in models sit under the roof, whenever the model arrives', async () => {
   const { Cabin } = await import('../src/engine/cabin.js'), { Person } = await import('../src/engine/people.js'), { cabbie } = await import('../src/engine/roster.js'), body = () => new THREE.Group(), base = { windows: [1, 1.5], open: false }
   const model = new PersonModel(make(J), { height: 2.1, hip: 0.95, ends: { handL: [0.7, 1.4, 0], handR: [-0.7, 1.4, 0], footL: [0.13, 0.1, 0], footR: [-0.13, 0.1, 0] } }), top = (p) => p.group.position.y + 2.1 * p.group.scale.x
-  const seated = (cab, late) => { const cabin = new Cabin(cabbie(drivers[0])), p = new Person({ id: 'x', name: 'X' }); cabin.attach({ ...base, body: body(), ...cab }); if (!late) p.wear(model); cabin.board(p); if (late) p.wear(model); cabin.update(0, { steer: 0, slip: 0, forward: 0, grounded: true }, 0); return p }
+  const seated = (cab, late) => { const cabin = new Cabin(cabbie(drivers[1])), p = new Person({ id: 'x', name: 'X' }); cabin.attach({ ...base, body: body(), ...cab }); if (!late) p.wear(model); cabin.board(p); if (late) p.wear(model); cabin.update(0, { steer: 0, slip: 0, forward: 0, grounded: true }, 0); return p }
   for (const late of [false, true]) {
     const low = seated({ room: 1.0 }, late), free = seated({}, late); assert.ok(Number.isFinite(low.group.position.y), 'a place in the world'); near(top(low), 1.0, 1e-6, 'top of the head at the roof'); assert.ok(top(free) > 1.1, 'no limit, no sinking')
     assert.ok(top(seated({ room: 1.0, seats: [[0, 0.47, -1, true]] }, late)) > 1.1, 'nothing over the truck bed')
@@ -74,11 +82,11 @@ test('riders in models sit under the roof, whenever the model arrives', async ()
 })
 
 test('every model shipped is listed, whole and within its limit', () => {
-  const { models } = JSON.parse(readFileSync(join(root, 'assets/models/index.json'), 'utf8')), wanted = [...drivers.map((d) => slotOf('cab', d.cab.model)), ...Object.values(passengerModels).flatMap((m) => Object.values(m)).map((n) => slotOf('pax', n))]
+  const { models } = JSON.parse(readFileSync(join(root, 'assets/models/index.json'), 'utf8')), wanted = [...drivers.map((d) => slotOf('cab', d.cab.model)), ...Object.values(passengerModels).flatMap((m) => Object.values(m)).map((n) => slotOf('pax', n)), ...drivers.filter((d) => d.model).map((d) => slotOf('driver', d.model))]
   for (const slot of wanted) assert.ok(models[slot], `${slot} is listed`)
   for (const [slot, row] of Object.entries(models)) {
     const file = join(root, 'assets/models', row.file), size = readFileSync(file, 'utf8').length, names = glb(file).nodes.map((n) => n.name); if (slot === 'cab-yellow') continue
-    assert.ok(size <= (slot.startsWith('cab') ? 900000 : 450000), `${slot}: ${size}`); if (slot.startsWith('pax')) { assert.ok(row.height > 1.4 && row.height < 2.3 && row.hip > 0.5, slot); continue }
+    assert.ok(size <= (slot.startsWith('cab') ? 900000 : 450000), `${slot}: ${size}`); if (!slot.startsWith('cab')) { assert.ok(row.height > 1.4 && row.height < 2.3 && row.hip > 0.5, slot); continue }
     for (const n of ['wheel-front-left', 'wheel-front-right', 'wheel-rear-left', 'wheel-rear-right']) assert.ok(names.includes(n), `${slot} ${n}`)
     assert.ok(row.windows ? row.windows[0] < row.windows[1] : row.open, `${slot}: a way to see in`); assert.ok(Math.abs(row.lamps.tail[4] + row.length / 2) < 0.2 && Math.abs(row.lamps.head[2] - row.length / 2) < 0.35, `${slot} lamps at its ends`)
   }
@@ -93,6 +101,14 @@ test('only what is listed is asked for; the rest falls back quietly', async () =
     assert.equal(await modelRow('cab-kei'), null); assert.equal(await modelRow('cab-ev'), null); assert.equal(await modelRow(null), null); assert.equal(await loadPerson('pax-madam'), null); assert.deepEqual(asked, ['assets/models/index.json']); assert.equal(said.length, 0)
     assert.equal(await loadPerson('pax-gamer'), null); await loadPerson('pax-gamer'); assert.equal(said.length, 1); assert.equal(asked.length, 2)
   } finally { globalThis.fetch = real; console.warn = warn }
+})
+
+test('a driver with a model of their own wears it at the wheel; without it, or if it breaks, the built-in shape drives', async () => {
+  const { Cabin } = await import('../src/engine/cabin.js'), { cabbie } = await import('../src/engine/roster.js'), real = globalThis.fetch, warn = console.warn; assert.deepEqual(drivers.filter((d) => d.model).map((d) => d.id), ['pippa']); assert.equal(slotOf('driver', 'Pippa'), 'driver-pippa')
+  const still = { steer: 0, slip: 0, forward: 0, grounded: true }, cabin = new Cabin(cabbie(drivers[1])); cabin.attach({ windows: [1, 1.5], open: false, room: 1.0, body: new THREE.Group() }); assert.ok(!cabin.driver.model); cabin.update(0, still, 0)
+  const row = { height: 2.1, hip: 0.95, ends: { handL: [0.7, 1.4, 0], handR: [-0.7, 1.4, 0], footL: [0.13, 0.1, 0], footR: [-0.13, 0.1, 0] } }, d = cabin.driver; d.wear(new PersonModel(make(J), row)); cabin.update(0, still, 0); near(d.group.position.y + 2.1 * d.group.scale.x, 1.0, 1e-6, 'under the roof once the model is in'); assert.ok(d.pose.kneeL < 0.2, 'legs stretched out')
+  console.warn = () => {}; globalThis.fetch = async () => ({ ok: false, status: 404 })
+  try { cabin.hire(cabbie(drivers[0])); await loadPerson('driver-pippa'); await null; assert.ok(!cabin.driver.model); cabin.update(0, still, 0); assert.ok(Number.isFinite(cabin.driver.group.position.y)) } finally { globalThis.fetch = real; console.warn = warn }
 })
 
 test('the maps carry their riders\' models, and content without any still loads', async () => {

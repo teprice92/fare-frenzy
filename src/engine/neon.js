@@ -177,8 +177,8 @@ export function neonDress(city, visual, light, time, still) {
 }
 
 /** Fountain jets: open cones that rise and fall in turn, brightest at the foot where the lamps are. */
-function water(jets, cols, uTime) {
-  const g = new THREE.CylinderGeometry(1, 0.25, 1, 9, 6, true).translate(0, 0.5, 0), m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime }, vertexShader: `uniform float uTime; varying float h, k; varying vec3 c; void main() { vec3 o = instanceMatrix[3].xyz, p = position; float a = .55 + .45 * sin(uTime * 1.3 + length(o.xz) * .4 + atan(o.x, o.z) * 3.); h = p.y; k = uv.x; c = instanceColor; p.xz *= .3 + h * .9; p.y *= a; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }`,
+export function water(jets, cols, uTime) {
+  const g = new THREE.CylinderGeometry(1, 0.25, 1, 9, 6, true).translate(0, 0.5, 0), m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime }, vertexShader: `uniform float uTime; varying float h, k; varying vec3 c; void main() { vec3 o = instanceMatrix[3].xyz, p = position; float a = .55 + .45 * sin(uTime * 1.3 + length(o.xz) * .4 + atan(o.x, o.z) * 3.); h = p.y; k = uv.x; c = instanceColor; p.xz *= .3 + h * .9; p.y *= a; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }`,
     fragmentShader: 'uniform float uTime; varying float h, k; varying vec3 c; void main() { float s = .6 + .4 * sin(k * 44. + h * 16. - uTime * 14.); gl_FragColor = vec4(mix(c, vec3(1.), .35) * 1.3, .62 * s * pow(1. - h, .9)); }' }), jets.length), M = new THREE.Matrix4();
   jets.forEach(([x, y, z, h, r], i) => { m.setMatrixAt(i, M.makeScale(r, h, r).setPosition(x, y, z)); m.setColorAt(i, cols[i % cols.length]); }); m.frustumCulled = false; m.renderOrder = 6; return m;
 }

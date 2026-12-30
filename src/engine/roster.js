@@ -35,8 +35,8 @@ const CABBIES = {
   nori: { coat: '#ff6099', skin: '#f3c7a0', hair: '#57c21d', legs: '#243260', cut: 'bob', body: 'jacket', wear: ['grin', 'headset'], trim: '#243260' },
   suzu: { coat: '#234a96', skin: '#e9b78f', hair: '#17161c', legs: '#1b2233', cut: 'bun', body: 'jacket', wear: ['grin', 'scarf', 'glasses'], trim: '#e44138' },
 };
-/** The person to draw for a driver. `driver.look` in the content wins; someone new gets clothes in their cab's colours and a face from their id. */
+/** The person to draw for a driver. `driver.look` in the content wins; someone new gets clothes in their cab's colours and a face from their id. `model` names a body of their own (`driver.model`), worn once it is in. */
 export function cabbie(driver) {
-  const { id, cab, look } = driver, given = look && typeof look === 'object' ? look : null, own = Object.hasOwn(CABBIES, id) ? CABBIES[id] : null;
-  return { id: `cabbie-${id}`, look: { ...(own || { coat: cab.secondary, trim: cab.accent, wear: ['grin'] }), ...given } };
+  const { id, cab, look, model } = driver, given = look && typeof look === 'object' ? look : null, own = Object.hasOwn(CABBIES, id) ? CABBIES[id] : null;
+  return { id: `cabbie-${id}`, model, look: { ...(own || { coat: cab.secondary, trim: cab.accent, wear: ['grin'] }), ...given } };
 }

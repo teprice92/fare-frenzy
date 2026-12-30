@@ -1,10 +1,13 @@
 // The drivable world as pure data: ground height, solid boxes, ramps, kerbs and the road graph. No Three.js.
+import { layFeatures } from './features.js';
+import { isKind, KINDS, placed, siteOf } from './landmarkKinds.js';
 import { landmarkOf, themeOf, THEMES } from './look.js';
 import { clamp, lerp, rng } from './util.js';
 
 const CELL = 40;
 export const STEP_UP = 0.9;       // the car climbs anything lower than this
 const WALK = 5;                   // sidewalk width
+const SEA = { sea: true, water: 5 };         // off the end of a pier
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 
 /** Turns the content grid (columnHeights + rowHeights) into road lists and crossing heights. */
@@ -22,7 +25,9 @@ export class City {
     this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
     this.shortcuts = def.shortcuts || [];
     this.rand = rng(def.seed ?? 1977);
+    Object.assign(this, { pits: [], slabs: [], spans: [], jumps: [], posts: [], works: [], annexes: [], owned: new Map() });
     this.buildGraph(); this.strip = THEMES[this.theme].boulevard ? this.findStrip(def.destinations || []) : -1; this.resorts = []; this.motels = []; this.alleys = [];
+    this.heroes = this.placeHeroes(def.destinations || []); layFeatures(this, def.features || []);
     this.landmarks = THEMES[this.theme].landmarks ? this.placeLandmarks(def.destinations || [], THEMES[this.theme].landmarks) : [];
     this.rail = this.theme === 'tokyo' ? this.layRail() : null;
     for (const r of def.ramps || []) this.roadRamp(r);
@@ -50,12 +55,26 @@ export class City {
     const t = r.dx ? (r.dx > 0 ? x - r.x0 : r.x1 - x) / (r.x1 - r.x0) : (r.dz > 0 ? z - r.z0 : r.z1 - z) / (r.z1 - r.z0);
     return Math.max(this.height(x, z), lerp(r.y0, r.y1, clamp(t, 0, 1)));
   }
+  /** Top of a solid at a point: a slope, the edge of a pit (level with the ground beside it), or a flat roof. */
+  topOf(o, x, z) { return o.ramp ? this.rampHeight(o, x, z) : o.level ? this.height(x, z) : o.y1; }
+  /** The pit, pool or sea at a point, or null. */
+  pitAt(x, z) {
+    for (const p of this.pits) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p;
+    const B = this.bounds; return this.annexes.length && (x > B.x1 || x < B.x0 || z > B.z1 || z < B.z0) ? SEA : null;
+  }
+  /** How far a pit's floor lies below the ground there: all the way down, or less along the slope that leads out. */
+  drop(p, x, z) {
+    if (p.sea) return 9; const { exit } = p; if (!exit) return p.deep; const [v, a, b] = exit.axis === 'x' ? [x, p.x0, p.x1] : [z, p.z0, p.z1];
+    return p.deep * clamp((exit.at === 'both' ? Math.min(v - a, b - v) : b - v) / exit.len, 0, 1);
+  }
+  /** Ground, or the bottom of whatever hole is in it. */
+  floor(x, z) { const h = this.height(x, z); if (!this.pits.length && !this.annexes.length) return h; const p = this.pitAt(x, z); return p ? h - this.drop(p, x, z) : h; }
   /** What a car at height y would rest on: ground, a ramp, or a roof it is already above. */
   support(x, z, y) {
-    let h = this.height(x, z);
+    let h = this.floor(x, z);
     for (const o of this.near(x, z)) {
       if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
-      const top = o.ramp ? this.rampHeight(o, x, z) : o.y1;
+      const top = this.topOf(o, x, z);
       if (top <= y + STEP_UP && top > h) h = top;
     }
     return h;
@@ -82,10 +101,58 @@ export class City {
     this.ramps.push(o); return o;
   }
 
+  // ---- parts for features.js ----
+  /** A slope over a rectangle, climbing along dx,dz from y0 to y1. `base`: what it stands on, if not the ground. */
+  addSlope(r, dx, dz, y0, y1, base) { const o = this.addSolid({ ramp: true, dx, dz, ...r, y0, y1, base }); this.ramps.push(o); return o; }
+  /** A flat top at height y. `under`: it is only that thick, with room below; `deep`: it reaches that far down instead of to the ground. */
+  addSlab(r, y, look, { tone = 0.5, under = 0, deep = 0 } = {}) {
+    const low = Math.min(this.height(r.x0, r.z0), this.height(r.x1, r.z0), this.height(r.x0, r.z1), this.height(r.x1, r.z1)), o = { ...r, y0: under ? y - under : deep ? y - deep : low - 1, y1: y, kind: 'slab', look, tone, floating: !!under };
+    if (look === 'roof') { o.kind = 'building'; this.boxes.push(o); } else this.slabs.push(o); return this.addSolid(o);
+  }
+  /** A flat crossing over a pit, level with its banks. */
+  addSpan(x0, x1, z0, z1) { const h = this.height((x0 + x1) / 2, (z0 + z1) / 2), o = this.addSolid({ x0, x1, z0, z1, y0: h - 0.8, y1: h, level: true, kind: 'span' }); this.spans.push(o); return o; }
+  addPost(x, z, r, h) { const y = this.height(x, z), o = this.addSolid({ x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: y - 1, y1: y + h, kind: 'post' }); this.posts.push(o); return o; }
+  /** A hole in the ground with sheer sides, except where `exit` leads out. `water`: how far down its surface lies. */
+  addPit(p) {
+    const T = 2.4, { x0, x1, z0, z1, exit } = p, open = (axis, end) => exit && exit.axis === axis && (exit.at === 'both' || end === 'hi');
+    const bank = (a, b, c, d) => { const h = [this.height(a, c), this.height(b, c), this.height(a, d), this.height(b, d)]; this.addSolid({ x0: a, x1: b, z0: c, z1: d, y0: Math.min(...h) - p.deep - 1, y1: Math.max(...h), level: true, kind: 'bank' }); };
+    if (!open('x', 'lo')) bank(x0 - T, x0, z0 - T, z1 + T); if (!open('x', 'hi')) bank(x1, x1 + T, z0 - T, z1 + T); if (!open('z', 'lo')) bank(x0 - T, x1 + T, z0 - T, z0); if (!open('z', 'hi')) bank(x0 - T, x1 + T, z1, z1 + T);
+    this.pits.push(p); return p;
+  }
+  own(i, j, kind) { const k = `${i},${j}`; if (!this.owned.has(k)) this.owned.set(k, { kind, keep: [] }); return this.owned.get(k); }
+  /** Is this spot on a feature or a landmark's own ground, off the grid of blocks as well? For keeping street furniture out of the way. */
+  busy(x, z, gap = 2) { const hit = (o) => x > o.x0 - gap && x < o.x1 + gap && z > o.z0 - gap && z < o.z1 + gap; return this.pits.some(hit) || this.slabs.some(hit) || this.heroes.some((h) => hit(h) || Math.hypot(h.drop.x - x, h.drop.z - z) < 13 + gap) || this.near(x, z).some((o) => o.ramp && hit(o)); }
+
+  /** No room here for a lamp, a tree or a bench. */
+  taken(x, z) { return this.blocksShortcut(x - 1, x + 1, z - 1, z + 1) || this.busy(x, z); }
+
+  /** The landmarks that fares are for. Each has a block to itself, or stands on the shore outside the last street. */
+  placeHeroes(destinations) {
+    const out = [], nx = this.X.length - 1, nz = this.Z.length - 1;
+    for (const d of destinations) {
+      const node = isKind(d.landmark) && this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!node) continue;
+      const h = siteOf(d, node, nx, nz), { solids, pools = [], tall } = KINDS[h.kind]; h.tall = tall;
+      h.y = Math.max(this.height(h.x0, h.z0), this.height(h.x1, h.z0), this.height(h.x0, h.z1), this.height(h.x1, h.z1)); h.low = Math.min(this.height(h.x0, h.z0), this.height(h.x1, h.z0), this.height(h.x0, h.z1), this.height(h.x1, h.z1));
+      for (const s of solids) { const [x0, x1, z0, z1] = placed(h.turn, h.x, h.z, s), o = this.addSolid({ x0, x1, z0, z1, y0: h.low - 1, y1: h.y + s[4], kind: 'landmark', tone: 0, floating: false }); this.boxes.push(o); }
+      for (const s of pools) { const [x0, x1, z0, z1] = placed(h.turn, h.x, h.z, s); this.addPit({ x0, x1, z0, z1, deep: 3.4, water: 0.7, look: 'pool' }); }
+      if (h.i >= 0 && h.j >= 0 && h.i < nx && h.j < nz) { const b = this.blockRect(h.i, h.j), g = 9; this.own(h.i, h.j, 'hero').keep.push({ x0: h.sx > 0 ? b.x0 : h.x0 - g, x1: h.sx > 0 ? h.x1 + g : b.x1, z0: h.sz > 0 ? b.z0 : h.z0 - g, z1: h.sz > 0 ? h.z1 + g : b.z1 }); }
+      out.push(h);
+    }
+    return out;
+  }
+  /** The rest of a landmark's or a feature's block: buildings along whatever edges are free, uneven and with gaps, and trees behind them. */
+  fillOwned({ kind, keep }, { x0, x1, z0, z1 }, i, tree) {
+    const R = this.rand, main = this.theme === 'tokyo' && (i === this.strip - 1 || i === this.strip), [lo, hi, D] = { coast: [9, 34, 22], desert: [5.4, 11, 18], neon: [8, 26, 22], tokyo: main ? [24, 50, 20] : [14, 46, 20] }[this.theme], gap = this.theme === 'tokyo' ? 0.5 : 7;
+    const free = (a, b, c, e, g = 3) => !this.blocksShortcut(a, b, c, e) && !keep.some((k) => a < k.x1 + g && b > k.x0 - g && c < k.z1 + g && e > k.z0 - g), put = (a, b, c, e) => { const h = R.range(lo, hi), tone = R(); if (R() < (main ? 1 : 0.88) && free(a, b, c, e)) this.addBox(a, b, c, e, h, 'building', tone); };
+    const run = (a, b, use) => { for (let s = a; s < b - 12;) { const w = Math.min(b - s, R.range(13, 26)); use(s, s + w); s += w + gap; } };
+    for (const [c, e] of [[z0, z0 + D], [z1 - D, z1]]) run(x0, x1, (a, b) => put(a, b, c, e)); for (const [a, b] of [[x0, x0 + D], [x1 - D, x1]]) run(z0 + D + 6, z1 - D - 6, (c, e) => put(a, b, c, e));
+    for (let k = 0; k < (kind === 'hero' ? 46 : 26); k++) { const x = R.range(x0 + 3, x1 - 3), z = R.range(z0 + 3, z1 - 3); if (free(x - 1, x + 1, z - 1, z + 1, 1) && !this.near(x, z).some((o) => x > o.x0 - 2 && x < o.x1 + 2 && z > o.z0 - 2 && z < o.z1 + 2)) tree(x, z); }
+  }
+
   /** Content ramp: starts at x,z and climbs along dx,dz. */
   roadRamp(r) {
     const dir = Object.keys(DIRS).find((k) => DIRS[k][0] === r.dx && DIRS[k][1] === r.dz);
-    this.addRamp({ x: r.x + r.dx * r.length / 2, z: r.z + r.dz * r.length / 2, dir, width: r.width, length: r.length, height: r.rise });
+    this.addRamp({ x: r.x + r.dx * r.length / 2, z: r.z + r.dz * r.length / 2, dir, width: r.width, length: r.length, height: r.rise }); this.jumps.push({ x: r.x, z: r.z, dx: r.dx, dz: r.dz, width: r.width, y: this.height(r.x, r.z), road: true });
     for (const e of this.edges) if (Math.abs((e.from.x + e.to.x) / 2 - r.x) <= Math.abs(e.to.x - e.from.x) / 2 && Math.abs((e.from.z + e.to.z) / 2 - r.z) <= Math.abs(e.to.z - e.from.z) / 2) e.ramp = true;
   }
   /** Does this box reach into a shortcut corridor? */
@@ -106,15 +173,21 @@ export class City {
     return null;
   }
 
+  /** The edge of the world for a circle: the shore, or the sides of the water round a pier once it is out there. */
+  edgeAt(p, r) {
+    const B = this.bounds; if (!this.annexes.length || (p.x > B.x0 + r && p.x < B.x1 - r && p.z > B.z0 + r && p.z < B.z1 - r)) return B;
+    for (const a of this.annexes) if (p.x > a.x0 && p.z > a.z0 - 2 && p.z < a.z1 + 2) { if (p.x > B.x1 + r) return a; if (p.z > a.z0 + r && p.z < a.z1 - r) return { ...B, x1: a.x1 }; }
+    return B;
+  }
   /** Push a circle out of every solid. Calls hit(nx, nz) once per contact. */
   collide(p, r, y, tall, hit) {
-    const B = this.bounds;
+    const B = this.edgeAt(p, r);
     if (p.x < B.x0 + r) { p.x = B.x0 + r; hit(1, 0); } else if (p.x > B.x1 - r) { p.x = B.x1 - r; hit(-1, 0); }
     if (p.z < B.z0 + r) { p.z = B.z0 + r; hit(0, 1); } else if (p.z > B.z1 - r) { p.z = B.z1 - r; hit(0, -1); }
     for (const o of this.near(p.x, p.z)) {
       const cx = clamp(p.x, o.x0, o.x1), cz = clamp(p.z, o.z0, o.z1), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
       if (d2 >= r * r) continue;
-      const top = o.ramp ? this.rampHeight(o, cx, cz) : o.y1;
+      const top = this.topOf(o, cx, cz);
       if (top <= y + STEP_UP || (o.floating && y + tall < o.y0)) continue;
       if (d2 > 1e-6) {
         const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
@@ -147,6 +220,7 @@ export class City {
   }
   /** Block use, from content `city.blocks[row][column]` if given, else picked from the slope and the distance to downtown. */
   blockKind(i, j) {
+    const own = this.owned.get(`${i},${j}`); if (own) return own.kind;
     const set = this.def.blocks?.[j]?.[i]; if (set) return set;
     if (this.theme === 'desert') return this.desertKind(i, j);
     if (this.theme === 'neon') return this.neonKind(i, j);
@@ -167,6 +241,7 @@ export class City {
     const x0 = b.x0 + WALK, x1 = b.x1 - WALK, z0 = b.z0 + WALK, z1 = b.z1 - WALK, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
     const tree = (x, z) => this.trees.push({ x, z, s: R.range(0.9, 1.5) });
     (this.kinds ||= []).push({ i, j, kind });
+    if (this.owned.has(`${i},${j}`)) { this.fillOwned(this.owned.get(`${i},${j}`), { x0, x1, z0, z1 }, i, tree); return; }
     const tall = this.heights[kind];
     for (const l of this.landmarks) if (l.i === i && l.j === j) { const d = l.kind === 'shrine' ? l.z1 - l.z0 : 0, a = l.sz < 0 ? 0.02 : 0.42; if (d) this.addBox(l.x0 + 2, l.x1 - 2, l.z0 + d * a, l.z0 + d * (a + 0.56), l.h, 'landmark'); else this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark'); }   // a shrine's forecourt stays open
     if (this.theme === 'tokyo' && this.tokyoBlock(kind, i, j, { x0, x1, z0, z1, mx, mz }, R, tree)) return;
@@ -208,10 +283,10 @@ export class City {
   placeLandmarks(destinations, kinds) {
     const out = [], o = this.X[0].width / 2 + WALK, S = { water: [9, 9, 3], mission: [20, 26, 9], court: [24, 24, 11], windmill: [16, 12, 6], diner: [22, 12, 4.4], wheel: [74, 18, 1.6], chapel: [15, 22, 7], fountain: [44, 44, 0.7], shrine: [30, 40, 7], mast: [30, 30, 9], arcade: [34, 26, 27] };
     for (const d of destinations) {
-      const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node || !kinds.includes(kind)) continue;
+      if (isKind(d.landmark)) continue; const kind = landmarkOf(d), node = this.nodes.find((n) => n.x === d.x && n.z === d.z); if (!kind || !node || !kinds.includes(kind)) continue;
       const sx = node.i === this.X.length - 1 ? -1 : 1, sz = node.j === 0 ? 1 : -1, [w, l, h] = S[kind], a = d.x + sx * (o + 3), b = d.z + sz * (o + 3);
       const r = { kind, i: node.i - (sx < 0 ? 1 : 0), j: node.j - (sz < 0 ? 1 : 0), x0: Math.min(a, a + sx * w), x1: Math.max(a, a + sx * w), z0: Math.min(b, b + sz * l), z1: Math.max(b, b + sz * l), sx, sz, h };
-      if (!this.blocksShortcut(r.x0, r.x1, r.z0, r.z1)) out.push(r);
+      if (!this.blocksShortcut(r.x0, r.x1, r.z0, r.z1) && !this.owned.has(`${r.i},${r.j}`)) out.push(r);
     }
     return out;
   }
@@ -300,7 +375,7 @@ export class City {
   /** An elevated railway over the middle of one column of blocks, clear of every crossing, stop and shortcut.
    * @returns {{i, x, half, legs}} or null if no column will do. Only its legs are solid; the deck is well above any jump. */
   layRail() {
-    const n = this.X.length - 1, free = (i) => i >= 0 && i < n && !this.shortcuts.some((s) => { const m = (this.X[i].at + this.X[i + 1].at) / 2; return (s.from.x - m) * (s.to.x - m) < 0; });
+    const n = this.X.length - 1, free = (i) => i >= 0 && i < n && ![...this.owned.keys()].some((k) => +k.split(',')[0] === i) && !this.shortcuts.some((s) => { const m = (this.X[i].at + this.X[i + 1].at) / 2; return (s.from.x - m) * (s.to.x - m) < 0; });
     const i = [this.strip + 1, this.strip - 2, this.strip + 2, this.strip - 3].find(free); if (i === undefined) return null;
     const x = (this.X[i].at + this.X[i + 1].at) / 2, legs = [], half = 5;
     for (let j = 0; j < this.Z.length - 1; j++) {

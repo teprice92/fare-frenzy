@@ -10,7 +10,7 @@ export function modelUrl(name) {
   if (LISTED.test(name)) return `${DIR}${name}.glb${TEXT}`; const short = SHIPPED[name.split('/').pop()] || (Object.values(SHIPPED).includes(name) ? name : null);
   return short ? `${DIR}${short}.glb${TEXT}` : name;
 }
-const LISTED = /^(cab|pax)-[a-z0-9]+$/;
+const LISTED = /^(cab|pax|driver)-[a-z0-9]+$/;
 export function decode(text) { const s = atob(text.trim()), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
 
 const cache = new Map();
@@ -26,7 +26,7 @@ async function fetchModel(url) {
   return (await loader.parseAsync(decode(await r.text()), '')).scene;
 }
 
-/** Slot of a model the content names: ('cab', '4x4') is cab-4x4, ('pax', 'HighRoller') is pax-highroller. Null if it isn't a name. */
+/** Slot of a model the content names: ('cab', '4x4') is cab-4x4, ('pax', 'HighRoller') is pax-highroller, ('driver', 'Pippa') is driver-pippa. Null if it isn't a name. */
 export const slotOf = (kind, name) => { const s = `${kind}-${String(name ?? '').toLowerCase()}`; return LISTED.test(s) ? s : null; };
 let listing = null;
 /** The rows of index.json by slot; empty if there is none. Never rejects. */

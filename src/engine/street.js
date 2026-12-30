@@ -123,7 +123,7 @@ export class Street {
 
   furniture() {
     if (this.desert) { this.scrub(); return; } if (this.dense) { this.avenues(); return; } if (this.night) { this.boulevard(); return; }
-    const { city } = this, lamps = [], small = [[], [], []], trees = [], palms = [], put = (l, x, z, yaw, s) => { if (!city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) l.push([x, city.height(x, z), z, yaw, s]); };
+    const { city } = this, lamps = [], small = [[], [], []], trees = [], palms = [], put = (l, x, z, yaw, s) => { if (!city.taken(x, z)) l.push([x, city.height(x, z), z, yaw, s]); };
     for (const t of city.trees) trees.push([t.x, city.height(t.x, t.z), t.z, t.x, t.s]);
     for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
       const b = city.blockRect(i, j), e = 1.1, sides = [[b.x0, b.z0 + e, 1, 0, 0], [b.x0, b.z1 - e, 1, 0, Math.PI], [b.x0 + e, b.z0, 0, 1, Math.PI / 2], [b.x1 - e, b.z0, 0, 1, -Math.PI / 2]], L = b.x1 - b.x0;
@@ -141,7 +141,7 @@ export class Street {
   }
   /** Night in the city of signs: palms in two ranks down the boulevard, lit from below; lamps on every block, and the light they throw. */
   boulevard() {
-    const { city, light } = this, lamps = [], small = [[], [], []], palms = [], low = [], tones = tubesOf(this.v), warm = C('#ffb870'), put = (l, x, z, yaw, s) => { if (city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) return false; l.push([x, city.height(x, z), z, yaw, s]); return true; }, tree = (x, z, r, s) => put(r < 0.55 ? palms : low, x, z, r * 40, r < 0.55 ? s : 1.2);
+    const { city, light } = this, lamps = [], small = [[], [], []], palms = [], low = [], tones = tubesOf(this.v), warm = C('#ffb870'), put = (l, x, z, yaw, s) => { if (city.taken(x, z)) return false; l.push([x, city.height(x, z), z, yaw, s]); return true; }, tree = (x, z, r, s) => put(r < 0.55 ? palms : low, x, z, r * 40, r < 0.55 ? s : 1.2);
     city.trees.forEach((t, k) => tree(t.x, t.z, hash('t', k), 0.7 + t.s * 0.2));
     for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
       const b = city.blockRect(i, j), e = 1.1, L = b.x1 - b.x0;
@@ -159,7 +159,7 @@ export class Street {
   }
   /** A rainy city: closer lamps in a cooler white, small trees with lights down the boulevard, blossom in the gardens. */
   avenues() {
-    const { city, light } = this, lamps = [], small = [[], [], []], trees = [], blossom = [], tones = tubesOf(this.v), cool = C('#ffd9ae'), put = (l, x, z, yaw, s) => { if (city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) return false; l.push([x, city.height(x, z), z, yaw, s]); return true; };
+    const { city, light } = this, lamps = [], small = [[], [], []], trees = [], blossom = [], tones = tubesOf(this.v), cool = C('#ffd9ae'), put = (l, x, z, yaw, s) => { if (city.taken(x, z)) return false; l.push([x, city.height(x, z), z, yaw, s]); return true; };
     city.trees.forEach((t, k) => put(t.blossom ? blossom : trees, t.x, t.z, k * 2.3, t.s * 1.15));
     for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
       const b = city.blockRect(i, j), e = 1.1, L = b.x1 - b.x0;
@@ -183,7 +183,7 @@ export class Street {
   }
   /** The desert's version: fewer trees and more sky. */
   scrub() {
-    const { city } = this, lamps = [], small = [[], [], []], plants = { saguaro: [], mesquite: [], brush: [], agave: [] }, put = (l, x, z, yaw, s) => { if (!city.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) l.push([x, city.height(x, z), z, yaw, s]); };
+    const { city } = this, lamps = [], small = [[], [], []], plants = { saguaro: [], mesquite: [], brush: [], agave: [] }, put = (l, x, z, yaw, s) => { if (!city.taken(x, z)) l.push([x, city.height(x, z), z, yaw, s]); };
     for (const t of city.trees) { const r = hash(`${Math.round(t.x * 3)},${Math.round(t.z * 3)}`); put(plants[r < 0.3 ? 'saguaro' : r < 0.55 ? 'mesquite' : r < 0.85 ? 'brush' : 'agave'], t.x, t.z, r * 70, t.s); }
     for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
       const b = city.blockRect(i, j), e = 1.1, L = b.x1 - b.x0;
@@ -197,6 +197,7 @@ export class Street {
     const { city, half } = this; this.heads = []; const posts = [];
     for (const e of city.edges) {
       const n = e.to, dx = (n.x - e.from.x) / e.len, dz = (n.z - e.from.z) / e.len, x = n.x + dx * (half + 1.2) - dz * (half + 1.2), z = n.z + dz * (half + 1.2) + dx * (half + 1.2), y = city.height(x, z), yaw = Math.atan2(dx, dz) + Math.PI;
+      if (city.heroes.some((h) => Math.hypot(h.drop.x - x, h.drop.z - z) < 9)) continue;          // no mast in the middle of a landmark's drop-off
       posts.push([x, y, z, yaw]); this.heads.push({ node: n, alongX: Math.abs(dx) > 0.5, x, y, z, yaw, state: -1 });
     }
     // Faces the oncoming cars (+z after turning); the arm reaches left over their lanes.

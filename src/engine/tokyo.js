@@ -46,12 +46,12 @@ class Signs {
 
 // ---- LED screens ----
 /** Big animated panels, one draw call: lamps in a grid, one of five slow pictures each. No text and no hard flashes. */
-class Screens {
+export class Screens {
   constructor() { this.p = []; this.u = []; this.a = []; this.b = []; }
   add(a, b, c, d, w, h, seed, one, two) { const t = [[0, 0], [w, 0], [w, h], [0, h]], q = [a, b, c, d]; for (const i of [0, 1, 2, 0, 2, 3]) { this.p.push(...q[i]); this.u.push(...t[i], w, h); this.a.push(one.r, one.g, one.b, seed); this.b.push(two.r, two.g, two.b); } }
   mesh(uTime, haze) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('at', new THREE.Float32BufferAttribute(this.u, 4)); g.setAttribute('one', new THREE.Float32BufferAttribute(this.a, 4)); g.setAttribute('two', new THREE.Float32BufferAttribute(this.b, 3));
-    return new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime, uHaze: haze }, vertexShader: 'attribute vec4 at, one; attribute vec3 two; varying vec4 vAt; varying vec3 vB, vP; flat varying vec4 vA; void main() { vAt = at; vA = one; vB = two; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: `
+    return new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime, uHaze: haze }, vertexShader: 'attribute vec4 at, one; attribute vec3 two; varying vec4 vAt; varying vec3 vB, vP; flat varying vec4 vA; void main() { vAt = at; vA = one; vB = two; vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }', fragmentShader: `
       varying vec4 vAt; varying vec3 vB, vP; flat varying vec4 vA; uniform float uTime; uniform vec3 uHaze;
       void main() {
         vec2 cell = vAt.xy / .24, i = (floor(cell) + .5) * .24, size = vAt.zw, p = (i - size * .5) / size.y, f = fract(cell) - .5; float t = uTime * .5 + vA.w * 40., k, far = smoothstep(.35, .9, fwidth(cell.x)); int pick = int(vA.w * 4.999); vec3 A = vA.rgb, B = vB, c;
@@ -155,7 +155,7 @@ export function tokyoDress(city, visual, light, time, still, haze, many) {
   // Vending machines along the walls: two bright shelves of cans. And poles with cables down the smaller streets.
   const vend = [[], []], poles = [];
   for (let j = 0; j < city.Z.length - 1; j++) for (let i = 0; i < city.X.length - 1; i++) {
-    const b = city.blockRect(i, j); [[b.x0 + 4.3, 0, 1, -Math.PI / 2], [b.x1 - 4.3, 0, 1, Math.PI / 2], [b.z0 + 4.3, 1, 0, Math.PI], [b.z1 - 4.3, 1, 0, 0]].forEach(([e, dx, dz, yaw], k) => { for (let n = 0; n < 5; n++) { const r = (m) => hash(`v${i},${j},${k},${n}`, m); if (r(1) > 0.34) continue; const s = (dx ? b.x0 : b.z0) + 14 + n * 29 + r(2) * 9, x = dx ? s : e, z = dx ? e : s; if (city.blocksShortcut(x - 2, x + 2, z - 2, z + 2) || city.landmarks.some((l) => x > l.x0 - 2 && x < l.x1 + 2 && z > l.z0 - 2 && z < l.z1 + 2)) continue; for (let m = 0; m < (r(3) < 0.5 ? 2 : 1); m++) vend[r(4 + m) < 0.5 ? 0 : 1].push([x + dx * m * 1.15, city.height(x, z), z + dz * m * 1.15, yaw]); light.add(x + Math.sin(yaw) * 1.4, z + Math.cos(yaw) * 1.4, 4.5, COOL, 0.6); light.mirror.add(x, z, 1.9, COOL, 1.6); } });
+    const b = city.blockRect(i, j); [[b.x0 + 4.3, 0, 1, -Math.PI / 2], [b.x1 - 4.3, 0, 1, Math.PI / 2], [b.z0 + 4.3, 1, 0, Math.PI], [b.z1 - 4.3, 1, 0, 0]].forEach(([e, dx, dz, yaw], k) => { for (let n = 0; n < 5; n++) { const r = (m) => hash(`v${i},${j},${k},${n}`, m); if (r(1) > 0.34) continue; const s = (dx ? b.x0 : b.z0) + 14 + n * 29 + r(2) * 9, x = dx ? s : e, z = dx ? e : s; if (city.taken(x, z) || city.blocksShortcut(x - 2, x + 2, z - 2, z + 2) || city.landmarks.some((l) => x > l.x0 - 2 && x < l.x1 + 2 && z > l.z0 - 2 && z < l.z1 + 2)) continue; for (let m = 0; m < (r(3) < 0.5 ? 2 : 1); m++) vend[r(4 + m) < 0.5 ? 0 : 1].push([x + dx * m * 1.15, city.height(x, z), z + dz * m * 1.15, yaw]); light.add(x + Math.sin(yaw) * 1.4, z + Math.cos(yaw) * 1.4, 4.5, COOL, 0.6); light.mirror.add(x, z, 1.9, COOL, 1.6); } });
   }
   const cans = []; for (let row = 0; row < 3; row++) for (let k = 0; k < 6; k++) cans.push(tint(new THREE.PlaneGeometry(0.09, 0.17).translate(-0.34 + k * 0.135, 1.6 - row * 0.3, 0.392), ['#2b6cff', '#c02f8a', '#18a0c8', '#6a3fd0'][(k * 5 + row * 3) % 4]));
   const face = merge([tint(new THREE.PlaneGeometry(0.86, 1.0).translate(0, 1.28, 0.386), '#eef6ff'), tint(new THREE.PlaneGeometry(0.5, 0.14).translate(0, 0.35, 0.386), '#1a2030'), ...cans]), bright = new THREE.MeshBasicMaterial({ vertexColors: true, color: C('#ffffff').multiplyScalar(1.12) });

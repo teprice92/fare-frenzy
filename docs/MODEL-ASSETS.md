@@ -84,7 +84,17 @@ The choice is content (`cab.model` in `src/content/drivers.js`). House colours, 
 | Nori | Hatch | coded hatchback |
 | Suzu | EV | coded sedan |
 
-There are no driver models, so the cabbies stay the ones made in code. Making eight in Higgsfield would cost credits: that needs a test batch and Taylor's OK, and a small change in the game to wear them.
+**The cabbies themselves.** Pippa has a model of her own since 2026-12-30: `model: 'Pippa'` in `src/content/drivers.js`, slot `driver-pippa`. She wears it on the driver screen, in her portrait and at the wheel. The other seven stay the ones made in code, and so does she until hers is in or if it fails. Making more in Higgsfield costs credits: ask Taylor first.
+
+Her source is `~/workspace/fare-frenzy-higgsfield/pippa-tripo-rigged.glb` (Tripo model, rigged by Higgsfield's 3D Rigging). To build it again, copy it to a folder as `SK_Driver_Pippa.glb` and run the tool on that folder. People have a few corrections of their own in `tools/models.json`, in metres after scaling, facing +z:
+
+| Look at | Set |
+|---|---|
+| Too tall or short | `"height"` |
+| Sits too low or high in the cab | `"hip"`: height of the hip that goes on the seat. Hers is 0.92; the rig had it higher above the legs than ours |
+| Dingy teeth | `"whiten": [{ "at", "size", "smile", "value": [low, high], "tint": [low, high], "color" }]`: a box over the teeth, bent up at the corners by `smile`. Only light paint with little colour changes |
+| Mouth or another small part torn by thinning out | `"keep": [{ "at", "size" }]`: no corners are lost there |
+| Shoulders fold to a point when the arms go up | `"firm": 4`: corners shared by chest and arm lean to one of them |
 
 ## Who rides where
 

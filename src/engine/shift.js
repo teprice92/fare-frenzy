@@ -4,6 +4,8 @@ const RESTOCK = 0.8;                                      // a new set of fares 
 const REFILL = { 'near-miss': 0.1, drift: 0.09, jump: 0.14, speed: 0, delivery: 0.25, dropoff: 0.12 };   // no speed refill: boosting would feed itself
 /** Closing speed, m/s, from which a knock is a crash and costs the combo. Below it is a scrape. 8 is also where a wall ends a drift. */
 export const HARD = { hit: 4, wall: 8 };
+/** The place to stop: a landmark's own forecourt if it has one, else the middle of the crossing. The fare is priced to the crossing either way. */
+const goalOf = (d) => (d?.drop ? { ...d, x: d.drop.x, z: d.drop.z } : d);
 const CRASH_GAP = 0.6;                                    // one crash into a wall reports for several steps
 
 /** A waiting fare or the one on board: one to four riders, dropped in order. `leg` is the stop being driven to. */
@@ -28,7 +30,7 @@ export class Shift {
   refill() {
     const { c } = this, by = (list, id) => list.find((o) => o.id === id);
     this.waiting = c.generateFares(this.random).map((quote) => {
-      const stops = quote.stops.map((s) => ({ rider: by(c.passengers, s.passengerId), goal: by(c.destinations, s.destinationId) }));
+      const stops = quote.stops.map((s) => ({ rider: by(c.passengers, s.passengerId), goal: goalOf(by(c.destinations, s.destinationId)) }));
       return new Fare(quote, by(c.pickups, quote.pickupId), by(c.tiers, quote.tier), stops);
     });
     this.full = this.waiting.length;

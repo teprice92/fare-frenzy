@@ -4,7 +4,7 @@
     python3 -I tools/import-models.py <folder with .glb files> [--out assets/models] [--only cab-kei] [--dry]
     python3 -I tools/import-models.py --remove cab-kei
 
-Needs numpy, Pillow and node; run from the repo root. SM_Cab_<Name>.glb becomes cab-<name>, SK_Pax_<Name>.glb becomes pax-<name>; anything else is skipped.
+Needs numpy, Pillow and node; run from the repo root. SM_Cab_<Name>.glb becomes cab-<name>, SK_Pax_<Name>.glb becomes pax-<name>, SK_Driver_<Name>.glb becomes driver-<name>; anything else is skipped.
 Cabs: found by itself are the wheels (cut free so they turn), the painted windows (cut open so people show), the body colour (so it can be resprayed),
 the roof and the doors. People: any humanoid skeleton is reduced to upright bones with the names the game uses, so it can be posed like everyone else.
 Whatever it gets wrong is put right in tools/models.json, per model, under the same names it prints. The game reads assets/models/index.json.
@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('build_models', HERE / 'build-models.py'); bm = importlib.util.module_from_spec(spec); spec.loader.exec_module(bm)
 CAB = {'triangles': 14000, 'texture': 1024, 'quality': 70, 'front': '-x', 'length': 4.6, 'wheel': 700}
 PAX = {'triangles': 4400, 'texture': 768, 'quality': 80, 'height': 1.8}
-LIMIT = {'cab': 900_000, 'pax': 450_000}                    # characters of text per file
+LIMIT = {'cab': 900_000, 'pax': 450_000, 'driver': 450_000}                    # characters of text per file
 
 
 class Wrong(Exception): pass
@@ -81,14 +81,16 @@ def load(path):
 
 
 # ---- fewer triangles ----
-def reduce(mesh, idx, target):
-    """Same corners, fewer faces. Corners of equal position, normal and picture are joined first, or nothing could be simplified."""
+def reduce(mesh, idx, target, keep=()):
+    """Same corners, fewer faces; none are lost inside the boxes in `keep`. Corners of equal position, normal and picture are joined first, or nothing could be simplified."""
     keys = [k for k in ('POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0') if k in mesh]; size = np.ptp(mesh['POSITION'], axis=0).max(); unit = {'POSITION': size * 1e-5, 'NORMAL': 0.02, 'TEXCOORD_0': 1e-5}
     _, first, back = np.unique(np.concatenate([np.round(mesh[k] / unit.get(k, 1e-3)) for k in keys], 1), axis=0, return_index=True, return_inverse=True); mesh = {k: mesh[k][first] for k in keys}; idx = back.ravel()[idx]
     if len(idx) <= target: return mesh, idx
     nrm = mesh['NORMAL'] / np.maximum(np.linalg.norm(mesh['NORMAL'], axis=1, keepdims=True), 1e-9); extra = [nrm, mesh['TEXCOORD_0']]; weights = [0.4] * 3 + [4.0] * 2
     with tempfile.TemporaryDirectory() as d:
-        d = Path(d); (d / 'job.json').write_text(json.dumps({'stride': 5, 'weights': weights, 'target': int(target)})); mesh['POSITION'].astype('<f4').tofile(d / 'positions.f32'); np.concatenate(extra, 1).astype('<f4').tofile(d / 'attributes.f32'); idx.astype('<u4').tofile(d / 'indices.u32')
+        d = Path(d); held = np.zeros(len(nrm), bool)
+        for q in keep: held |= (np.abs(mesh['POSITION'] - q['at']) <= np.array(q['size']) / 2).all(1)
+        held.astype('u1').tofile(d / 'held.u8'); (d / 'job.json').write_text(json.dumps({'stride': 5, 'weights': weights, 'target': int(target)})); mesh['POSITION'].astype('<f4').tofile(d / 'positions.f32'); np.concatenate(extra, 1).astype('<f4').tofile(d / 'attributes.f32'); idx.astype('<u4').tofile(d / 'indices.u32')
         r = subprocess.run(['node', str(HERE / 'simplify.mjs'), str(d)], capture_output=True, text=True)
         if r.returncode: raise Wrong(f'simplify.mjs: {r.stderr.strip()[-300:]}')
         return mesh, np.fromfile(d / 'out.u32', '<u4').reshape(-1, 3).astype(int)
@@ -286,6 +288,17 @@ def bones_of(names, parent, own):
     got.setdefault('chest', i); return got
 
 
+def whiten(mesh, idx, image, boxes):
+    """Dingy teeth: in each box, paint of that brightness (0-255) and little colour (0-1) goes most of the way to `color`, and keeps some of its shading. `smile` bends the box up towards the corners of the mouth (metres per metre squared). Lips, gums and the dark of the mouth have more colour or less light, so they stay."""
+    tex = np.asarray(image).astype('f4').copy()
+    for q in boxes:
+        c, h = np.array(q['at']), np.array(q['size']) / 2; area = np.zeros_like(tex); bm.paint(area, mesh, idx, lambda t, n: (np.abs(np.clip(c, t.min(1), t.max(1)) - c) <= h + [0, abs(q.get('smile', 0)) * h[0] ** 2, 0]).all(1), lambda p: (np.ones_like(p), (np.abs(p - c - np.stack([0 * p[..., 0], q.get('smile', 0) * (p[..., 0] - c[0]) ** 2, 0 * p[..., 0]], -1)) <= h).all(-1)))
+        v = tex.max(-1); tint = (v - tex.min(-1)) / np.maximum(v, 1); step = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
+        k = area[..., 0] * step(v, q['value'][0], q['value'][1]) * (1 - step(tint, q['tint'][0], q['tint'][1])); goal = np.array([int(q['color'][i:i + 2], 16) for i in (1, 3, 5)], 'f4') * (0.88 + 0.12 * np.clip(v / 200, 0, 1))[..., None]
+        tex += (goal - tex) * k[..., None]
+    return Image.fromarray(np.clip(np.round(tex), 0, 255).astype('u1'))
+
+
 def person(path, slot, own):
     o = {**PAX, **own}; mesh, idx, image, sk = load(path)
     if not sk: raise Wrong('no skeleton in it; the SK_ export is needed, not a static one')
@@ -305,8 +318,13 @@ def person(path, slot, own):
         return order.index(i if i >= 0 else got['hips'])
     to = np.array([home(i) for i in range(len(names))]); full = np.zeros((len(W), len(order)))
     for c in range(W.shape[1]): np.add.at(full, (np.arange(len(W)), to[J[:, c]]), W[:, c])
+    if own.get('firm'):                                       # skin shared evenly by chest and arm folds to a point when the arm goes up: each corner leans to the one that has more of it
+        c = order.index(got['chest'])
+        for i in (order.index(got['armL']), order.index(got['armR'])):
+            both = full[:, c] + full[:, i]; share = full[:, i] / np.maximum(both, 1e-9); up = share ** own['firm']; share = up / np.maximum(up + (1 - share) ** own['firm'], 1e-9); on = (full[:, i] > 0) & (full[:, c] > 0); full[on, i], full[on, c] = (both * share)[on], (both * (1 - share))[on]
     top = np.argsort(-full, 1)[:, :4]; w4 = np.take_along_axis(full, top, 1); q = np.floor(w4 / w4.sum(1, keepdims=True) * 255); q[:, 0] += 255 - q.sum(1); top[q == 0] = 0; mesh['JOINTS_0'], mesh['WEIGHTS_0'] = top.astype('f8'), q
-    was, faces = mesh, idx; mesh, idx = reduce(mesh, idx, o['triangles']); mesh, idx, mended = mend(mesh, idx, was, faces, image)
+    if own.get('whiten'): image = whiten(mesh, idx, image, own['whiten'])
+    was, faces = mesh, idx; mesh, idx = reduce(mesh, idx, o['triangles'], own.get('keep', ())); mesh, idx, mended = mend(mesh, idx, was, faces, image)
     used, idx = np.unique(idx, return_inverse=True); idx = idx.reshape(-1, 3); mesh = {n: v[used] for n, v in mesh.items()}; P = mesh['POSITION']; scale = np.abs(P).max(); nrm = mesh['NORMAL'] / np.maximum(np.linalg.norm(mesh['NORMAL'], axis=1, keepdims=True), 1e-9)
     w = bm.Writer(); shot = picture(w, image, o['texture'], o['quality']); w.doc['materials'].append({'name': slot, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': 0.8}}); attrs = {}
     for key, data, t, stride in (('POSITION', np.round(P / scale * 32767), 'i2', 8), ('NORMAL', np.round(nrm * 127), 'i1', 4), ('TEXCOORD_0', np.round(np.clip(mesh['TEXCOORD_0'], 0, 1) * 65535), 'u2', 4), ('JOINTS_0', mesh['JOINTS_0'], 'u1', 4), ('WEIGHTS_0', mesh['WEIGHTS_0'], 'u1', 4)):
@@ -329,13 +347,13 @@ def person(path, slot, own):
     for s in 'LR':                                            # where forearm and shin end, to know which way they point
         for ours, name in ((f'fore{s}', 'hand'), (f'shin{s}', 'foot')):
             kids = [i for i in range(len(names)) if parent[i] == got[ours]]; hand[f'{name}{s}'] = [round(float(v), 3) for v in (at[kids[0]] if kids else at[got[ours]] * 2 - at[got[('arm' if name == 'hand' else 'leg') + s]])]
-    row = {'height': round(float(P[:, 1].max()), 2), 'hip': round(tip('hips')[1], 3), 'ends': hand}
+    row = {'height': round(float(P[:, 1].max()), 2), 'hip': own.get('hip', round(tip('hips')[1], 3)), 'ends': hand}
     reach = np.array(tip('foreL')) - np.array(tip('armL')); return w, row, [len(P), len(idx)], shot, [f'{len(names)} joints, {len(order)} kept', f'arms rest {np.degrees(np.arccos(-reach[1] / np.linalg.norm(reach))):.0f} degrees from hanging', f'{row["height"]} m tall, hips at {row["hip"]}', f'{mended:,} faces given their picture back']
 
 
 # ---- all together ----
 def slot_of(name):
-    m = re.fullmatch(r'(?:SM_)?(Cab)_([A-Za-z0-9]+)|(?:SK_)?(Pax)_([A-Za-z0-9]+)', name); return m and f'{(m[1] or m[3]).lower()}-{(m[2] or m[4]).lower()}'
+    m = re.fullmatch(r'(?:SM_)?(Cab)_([A-Za-z0-9]+)|(?:SK_)?(Pax|Driver)_([A-Za-z0-9]+)', name); return m and f'{(m[1] or m[3]).lower()}-{(m[2] or m[4]).lower()}'
 
 
 def main():
@@ -349,7 +367,7 @@ def main():
     config = json.loads(Path(a.config).read_text()) if Path(a.config).exists() else {}; bad = done = size = 0; out.mkdir(parents=True, exist_ok=True)
     for path in sorted(Path(a.folder).rglob('*.glb')):
         slot = slot_of(path.stem)
-        if not slot: print(f'{path.name}: skipped, not an SM_Cab_ or SK_Pax_ name'); continue
+        if not slot: print(f'{path.name}: skipped, not an SM_Cab_, SK_Pax_ or SK_Driver_ name'); continue
         if a.only and slot != a.only: continue
         if config.get(slot, {}).get('by'): print(f'{path.name}: skipped, {config[slot]["by"]}'); continue
         try: w, row, (v, t), shot, notes = (cab if slot.startswith('cab') else person)(path, slot, config.get(slot, {}))
@@ -357,7 +375,7 @@ def main():
             if a.trace: raise
             bad += 1; print(f'{path.name}: FAILED, the game keeps its own version. {type(e).__name__}: {e}'); continue
         w.bin += b'\0' * (-len(w.bin) % 4); w.doc['buffers'] = [{'byteLength': len(w.bin)}]; head = json.dumps(w.doc, separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
-        text = base64.b64encode(struct.pack('<4sII', b'glTF', 2, 28 + len(head) + len(w.bin)) + struct.pack('<I4s', len(head), b'JSON') + head + struct.pack('<I4s', len(w.bin), b'BIN\0') + w.bin).decode(); most = LIMIT[slot[:3]]
+        text = base64.b64encode(struct.pack('<4sII', b'glTF', 2, 28 + len(head) + len(w.bin)) + struct.pack('<I4s', len(head), b'JSON') + head + struct.pack('<I4s', len(w.bin), b'BIN\0') + w.bin).decode(); most = LIMIT[slot.split('-')[0]]
         print(f'{path.name}: {path.stat().st_size:,} B -> {slot}, {len(text):,} B of text ({shot:,} B picture), {v:,} corners, {t:,} triangles\n   ' + '\n   '.join(notes))
         if len(text) > most: bad += 1; print(f'   TOO LARGE: over {most:,}. Lower "triangles" or "texture" for {slot} in tools/models.json.'); continue
         done += 1; size += len(text)

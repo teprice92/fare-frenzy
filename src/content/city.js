@@ -1,4 +1,5 @@
 import { districts } from './polish.js'
+import { withLandmarks } from './landmarks.js'
 // Grid addresses are column,row from the northwest corner.
 export const grid = {
   origin: -800, spacing: 200, width: 32, lanes: 4,
@@ -13,18 +14,21 @@ function point(address) {
     y: columnHeights[c] + rowHeights[r] }
 }
 
-export const destinations = [
+export const destinations = withLandmarks([
   ['00','Cloudcap Observatory'], ['20','Kitewright College'], ['40','Bellweather Baths'],
-  ['60','Rookery Reservoir'], ['80','Windmill Nine'],
+  ['60','Rookery Reservoir'], ['80','Windward Arch'],
   ['11','Highwire Theater'], ['31','Blue Comet Courts'], ['71','Foxglove Clinic'],
   ['02','Static Hill Radio'], ['42','Tin Finch Station'], ['62','Needlepoint Tower'],
   ['13','Nightjar Newsroom'], ['33','Clatterbox Arcade'], ['73','Sugarwheel Bakery'],
   ['04','Copper Kite Depot'], ['24','Marbleback Museum'], ['64','Flare Park Stadium'],
   ['15','Orbit Laundry'], ['55','Tangle Market'], ['75','Switchboard Cinema'],
-  ['06','Foghorn Foundry'], ['26','Whistle Stop Diner'], ['46','Ripple Aquarium'],
-  ['86','Sandglass Hotel'], ['37','Breakwater Bowl'], ['77','Punchline Pier'],
-  ['08','Hullabaloo Docks'], ['28','Ribbonfish Wharf'], ['48','Sundial Beach'], ['68','Foamcrest Pool']
-].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 }))
+  ['06','Foghorn Foundry'], ['26','Whistle Stop Diner'], ['46','Punchline Playhouse'],
+  ['86','Sandglass Marina'], ['37','Breakwater Bowl'], ['77','Ripple Aquarium'],
+  ['08','Hullabaloo Light'], ['28','Ribbonfish Wharf'], ['48','Sundial Boardwalk'], ['68','Foamcrest Wheel']
+].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
+  '08': ['lighthouse', -1, 1], '68': ['pierWheel', 1, 1], '48': ['boardwalkArch', -1, 1], '86': ['marinaCrane', 1, -1],
+  '80': ['cliffArch', -1, -1], '77': ['aquariumDome', 1, 1], '62': ['sewingNeedle', 1, 1]
+})
 
 // Every odd c+r crossing except 54, where a ramp starts. So each destination has a pickup one block away.
 export const pickups = ('10 30 50 70 01 21 41 61 81 12 32 52 72 03 23 43 63 83 14 34 74 ' +
@@ -53,6 +57,15 @@ export const city = {
   ramps: [
     { ...point('51'), dx: 0, dz: 1, length: 24, width: 10, rise: 5 },
     { ...point('54'), dx: 1, dz: 0, length: 20, width: 10, rise: 4 }
+  ],
+  // Things to jump off, over and into. Blocks are [column, row] from the northwest. See docs/CONTENT.md.
+  features: [
+    { kind: 'pier', name: 'PIER JUMP' },
+    { kind: 'canal', name: 'LOCK HOP', blocks: [[7, 6]] },
+    { kind: 'site', name: 'FOUNDATION PIT', block: [6, 7], dir: 's' },
+    { kind: 'rooftops', name: 'ROOFTOP RUN', block: [2, 7], dir: 'e' },
+    { kind: 'corkscrew', name: 'GARAGE SPIRAL', block: [0, 7], dir: 'e' },
+    { kind: 'flyover', name: 'HARBOR FLYOVER', blocks: [[3, 6], [3, 7]], dir: 's', gap: true }
   ],
   shortcuts: [
     { name: 'Market Cut', from: point('45'), to: point('56'), width: 16 },

@@ -57,18 +57,25 @@ test('rainy dressing: dark colours under a Tokyo arrow, or by name; the arrow al
   assert.equal(themeOf({ ...bay.city, arrow: tokyo.city.arrow }), 'coast'); assert.equal(themeOf({ ...tokyo.city, arrow: vegas.city.arrow }), 'neon')
 })
 
-test('Kite Bay is laid out exactly as in v0.3.0', () => {
-  const c = new City(bay.city)
+/** A map's content as it was before landmarks and features: the engine must still build that exactly as it did. `names` are the old names that mattered to it. */
+const plain = (city, names = {}) => ({ ...city, features: undefined, destinations: city.destinations.map(({ landmark, corner, drop, ...d }) => ({ ...d, name: names[d.id.slice(4)] || d.name })) })
+
+test('the same content always gives the same town', () => {
+  for (const m of maps) { const [a, b] = [new City(m.city), new City(m.city)].map((c) => JSON.stringify([c.boxes, c.ramps, c.trees, c.parked, c.pits, c.slabs, c.heroes.map((h) => [h.x, h.z, h.turn])])); assert.equal(a, b) }
+})
+
+test('without landmarks and features Kite Bay is laid out exactly as in v0.3.0', () => {
+  const c = new City(plain(bay.city))
   assert.equal(createHash('sha1').update(JSON.stringify([c.boxes, c.ramps, c.trees, c.parked])).digest('hex'), '1dd3e29715ea9da5202d1848a436b1f9785ec33e')
 })
 
-test('Florence is laid out exactly as in v0.5.0', () => {
-  const c = new City(florence.city)
+test('without landmarks and features Florence is laid out exactly as in v0.5.0', () => {
+  const c = new City(plain(florence.city, { 48: 'Copper Spur Post', '04': 'Cotton Row', 60: 'Sunwheel Farm', 22: 'Ocotillo Green' }))
   assert.equal(createHash('sha1').update(JSON.stringify([c.boxes, c.ramps, c.trees, c.parked, c.landmarks])).digest('hex'), '8bae16647c6b03241797555783d5d53f1f287156')
 })
 
-test('Las Vegas is laid out exactly as in v0.6.0', () => {
-  const c = new City(vegas.city)
+test('without landmarks and features Las Vegas is laid out exactly as in v0.6.0', () => {
+  const c = new City(plain(vegas.city, { 40: 'Jolt Jack Casino', 42: 'Velvet Meteor', 44: 'Sequin Squall', 46: 'Moonchip Casino', 48: 'Starlace Wheel', 33: 'Plume Parade', 51: 'Flashbulb Plaza', 55: 'Dicecap Dome' }))
   assert.equal(createHash('sha1').update(JSON.stringify([c.boxes, c.ramps, c.trees, c.parked, c.landmarks, c.resorts, c.motels])).digest('hex'), '4b83ea544bb3e19bb2b17e9fa24e94384fae0a26')
 })
 
@@ -86,19 +93,19 @@ test('Florence: streets, stops, shortcuts and landmarks are clear of buildings',
   const half = city.X[0].width / 2, hits = (a, b, c, d, skip) => city.boxes.filter((o) => o !== skip && a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
   const B = city.bounds; for (const r of city.X) assert.equal(hits(r.at - half, r.at + half, B.z0, B.z1).length, 0); for (const r of city.Z) assert.equal(hits(B.x0, B.x1, r.at - half, r.at + half).length, 0)
   assert.ok(city.boxes.every((o) => !city.blocksShortcut(o.x0, o.x1, o.z0, o.z1)))
-  const kinds = new Set(city.landmarks.map((l) => l.kind)); for (const k of ['court', 'water', 'mission', 'windmill', 'diner']) assert.ok(kinds.has(k), k)
-  const solid = city.boxes.filter((o) => o.kind === 'landmark'); assert.equal(solid.length, city.landmarks.length); for (const o of solid) assert.equal(hits(o.x0, o.x1, o.z0, o.z1, o).length, 0)
+  const kinds = new Set(city.landmarks.map((l) => l.kind)); for (const k of ['court', 'mission', 'windmill', 'diner']) assert.ok(kinds.has(k), k)
+  const inHero = (o) => city.heroes.some((h) => o.x0 >= h.x0 && o.x1 <= h.x1 && o.z0 >= h.z0 && o.z1 <= h.z1), solid = city.boxes.filter((o) => o.kind === 'landmark' && !inHero(o)); assert.equal(solid.length, city.landmarks.length); for (const o of solid) assert.equal(hits(o.x0, o.x1, o.z0, o.z1, o).length, 0)
   assert.ok(Math.max(...city.boxes.filter((o) => o.kind === 'building').map((o) => o.y1 - o.y0)) < 45, 'a low-rise town')
 })
 
 test('Las Vegas: resorts line the boulevard, and roads, stops, forecourts and shortcuts are open', () => {
-  const half = night.X[0].width / 2, B = night.bounds, hits = (a, b, c, d) => [...new Set([...night.hash.values()].flat())].filter((o) => !o.ramp && !o.floating && a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
-  assert.equal(night.X[night.strip].at, 0); assert.ok(night.resorts.length >= 10); assert.ok(night.motels.length >= 4)
+  const half = night.X[0].width / 2, B = night.bounds, hits = (a, b, c, d) => [...new Set([...night.hash.values()].flat())].filter((o) => !o.ramp && !o.floating && !o.level && a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
+  assert.equal(night.X[night.strip].at, 0); assert.ok(night.resorts.length + night.heroes.filter((h) => h.node.x === 0).length >= 12); assert.ok(night.motels.length >= 4)
   for (const r of night.X) assert.equal(hits(r.at - half, r.at + half, B.z0, B.z1).length, 0); for (const r of night.Z) assert.equal(hits(B.x0, B.x1, r.at - half, r.at + half).length, 0)
   assert.ok(night.boxes.every((o) => !night.blocksShortcut(o.x0, o.x1, o.z0, o.z1)))
   for (const r of night.resorts) { const c = r.canopy; assert.equal(hits(c.x0, c.x1, c.z0, c.z1).length, 0, 'the lane under a canopy'); assert.ok(c.y0 - night.height(c.x0, c.z0) > 4); assert.ok(r.towers.every((o) => o.y1 - o.y0 > 30)) }
-  const kinds = new Set(night.landmarks.map((l) => l.kind)); for (const k of ['wheel', 'chapel', 'fountain', 'diner']) assert.ok(kinds.has(k), k)
-  const solid = night.boxes.filter((o) => o.kind === 'landmark'); for (const o of solid) assert.equal(hits(o.x0, o.x1, o.z0, o.z1).length, 1)
+  const kinds = new Set(night.landmarks.map((l) => l.kind)); for (const k of ['chapel', 'fountain', 'diner']) assert.ok(kinds.has(k), k)
+  const solid = night.boxes.filter((o) => o.kind === 'landmark' && !night.heroes.some((h) => o.x0 >= h.x0 && o.x1 <= h.x1 && o.z0 >= h.z0 && o.z1 <= h.z1)); for (const o of solid) assert.equal(hits(o.x0, o.x1, o.z0, o.z1).length, 1)
 })
 
 test('Las Vegas: the cab drives under a resort canopy without touching it', () => {
@@ -110,15 +117,15 @@ test('Las Vegas: the cab drives under a resort canopy without touching it', () =
 })
 
 test('Tokyo: dense tall blocks, a railway on legs, and roads, stops and shortcuts are open', () => {
-  const half = rain.X[0].width / 2, B = rain.bounds, all = [...new Set([...rain.hash.values()].flat())].filter((o) => !o.ramp && !o.floating), hits = (a, b, c, d) => all.filter((o) => a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
+  const half = rain.X[0].width / 2, B = rain.bounds, all = [...new Set([...rain.hash.values()].flat())].filter((o) => !o.ramp && !o.floating && !o.level), hits = (a, b, c, d) => all.filter((o) => a < o.x1 && b > o.x0 && c < o.z1 && d > o.z0)
   assert.equal(rain.X[rain.strip].at, 0)
   for (const r of rain.X) assert.equal(hits(r.at - half, r.at + half, B.z0, B.z1).length, 0); for (const r of rain.Z) assert.equal(hits(B.x0, B.x1, r.at - half, r.at + half).length, 0)
   assert.ok(all.every((o) => !rain.blocksShortcut(o.x0, o.x1, o.z0, o.z1)))
   const tall = rain.boxes.filter((o) => o.kind === 'building'); assert.ok(tall.length > 900, `${tall.length} buildings`); assert.ok(tall.filter((o) => o.y1 - o.y0 > 70).length > 20)
   const main = tall.filter((o) => Math.min(Math.abs(o.x0), Math.abs(o.x1)) < 30); assert.ok(main.length > 60); assert.ok(main.every((o) => o.y1 - o.y0 > 18), 'no gaps in the boulevard skyline')
   assert.ok(rain.rail.legs.length > 50); assert.ok(rain.alleys.length > 10)
-  const kinds = new Set(rain.landmarks.map((l) => l.kind)); for (const k of ['shrine', 'mast', 'arcade']) assert.ok(kinds.has(k), k)
-  for (const o of rain.boxes.filter((o) => o.kind === 'landmark')) assert.equal(hits(o.x0, o.x1, o.z0, o.z1).length, 1)
+  const kinds = new Set(rain.landmarks.map((l) => l.kind)); for (const k of ['mast', 'arcade']) assert.ok(kinds.has(k), k)
+  for (const o of rain.boxes.filter((o) => o.kind === 'landmark' && !rain.heroes.some((h) => o.x0 >= h.x0 && o.x1 <= h.x1 && o.z0 >= h.z0 && o.z1 <= h.z1))) assert.equal(hits(o.x0, o.x1, o.z0, o.z1).length, 1)
 })
 
 for (const m of [...maps, BUILT_IN]) test(`a whole shift runs to the end: ${m.id}`, () => {

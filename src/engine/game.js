@@ -53,7 +53,7 @@ export class Game {
     let store = null; try { store = localStorage; } catch { /* blocked */ }
     this.career = new Career(progression, store, { readOnly: !!opts.bot || !!opts.clock, drivers }); this.tryPaint = progression.paints.find((o) => o.id === opts.paint) || null;
     if (opts.driver) { const d = findDriver(drivers, opts.driver); if (d) this.career.setDriver(d); else console.warn(`[fare-frenzy] no driver called ${opts.driver}`); }
-    this.cabin = new Cabin(cabbie(this.career.driver)); this.showroom = new Showroom(r);
+    this.cabin = new Cabin(cabbie(this.career.driver)); this.showroom = new Showroom(r); this.showroom.onPortrait = () => { if (this.state === 'drivers') this.menu(); };
     // The map asked for, then the last one played, then the rest in menu order, then the built-in one: the first that builds.
     let last = null; try { last = localStorage.getItem('ff-map'); } catch { /* private mode */ }
     if (opts.map && !findMap(maps, opts.map)) console.warn(`[fare-frenzy] no map called ${opts.map}`);
@@ -245,6 +245,9 @@ export class Game {
     if (e.type === 'wall') { fx.burst(e.x, car.y + 0.6, e.z, 10, { life: 0.4, size: 0.14, grow: 0, r: 1, g: 0.8, b: 0.3, a: 1, fall: 14 }, 9); if (on) { this.chase.kick(clamp(e.power / 40, 0, 0.8)); if (this.time - (this.crashAt || 0) > 0.2) this.knock(e.power, HARD.wall); this.crashAt = this.time; this.input.rumble(clamp(e.power / 40, 0, 1)); } }
     else if (e.type === 'hit') { fx.burst(e.x, car.y + 0.8, e.z, 14, { life: 0.5, size: 0.16, grow: 0, r: 1, g: 0.75, b: 0.25, a: 1, fall: 14 }, 11); if (on) { this.chase.kick(clamp(e.power / 45, 0.1, 0.7)); this.knock(e.power, HARD.hit); this.input.rumble(0.6); if (e.power > 6 && Math.random() < 0.6) this.honk(e.car, 0.35); } }
     else if (e.type === 'land') { this.lean.squash = Math.min(0.25, e.impact * 0.02); if (e.air > 0.3) { fx.burst(car.x, car.y + 0.2, car.z, 8, { life: 0.5, size: 0.9, r: 0.85, g: 0.8, b: 0.72, a: 0.4 }, 5); if (on) { audio.play('land', clamp(e.impact / 20, 0.2, 1)); this.input.rumble(clamp(e.impact / 40, 0, 0.7), 0.6); this.chase.kick(clamp(e.impact / 60, 0, 0.35)); } } }
+    else if (e.type === 'splash') { fx.burst(e.x, e.y + 0.3, e.z, 40, { life: 0.9, size: 0.5, grow: 1.4, r: 0.8, g: 0.93, b: 1, a: 0.75, fall: 16 }, 13); if (on) { hud.call('SPLASH!', 'fishing you out', 'lost'); audio.play('land', 1, { rate: 0.6 }); this.chase.kick(0.6); this.input.rumble(1, 0.8); } }
+    else if (e.type === 'pit' && on) { hud.call('IN THE PIT', 'follow the ramp out', 'lost'); this.chase.kick(0.5); this.input.rumble(0.8, 0.8); }
+    else if (e.type === 'rescued') this.chase.reset();
     if (!on) return;
     if (e.type === 'hop' || e.type === 'boost') audio.play(e.type);
     else if (e.type === 'honk') this.honk(e.car);

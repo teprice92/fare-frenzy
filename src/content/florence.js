@@ -1,4 +1,5 @@
 import { districts, performance } from './polish.js'
+import { withLandmarks } from './landmarks.js'
 import { arrowThemes } from './city.js'
 import { passengers } from './passengers.js'
 import { groups } from './fares.js'
@@ -17,18 +18,21 @@ function point(address) {
 
 // Offline projection of assets/pc-import/data. First eleven in destinations.json
 // Florence order, then the layout clocktower, farms and parks, then infill.
-const destinations = [
+const destinations = withLandmarks([
   ['44','Pinal County Courthouse'], ['35','Water Tower'], ['42','Mission Church'],
   ['77','Old Mission'], ['57','Route 79 Griddle'], ['46','Dust Devil Diner'],
   ['84','Coyote Counter'], ['75','Quail Mercantile'], ['66','Sunbrick Hotel'],
-  ['48','Copper Spur Post'], ['55','Moonjar Cantina'], ['53','Clock Tower'],
-  ['04','Cotton Row'], ['60','Sunwheel Farm'], ['24','Burro Park'],
-  ['82','Jackrabbit Acres'], ['22','Ocotillo Green'],
+  ['48','Copper Spur Mine'], ['55','Moonjar Cantina'], ['53','Clock Tower'],
+  ['04','Cotton Row Silos'], ['60','Sunwheel Windmill'], ['24','Burro Park'],
+  ['82','Jackrabbit Acres'], ['22','Ocotillo Garden'],
   ['00','Rimrock Lookout'], ['08','Wash Trailhead'], ['17','Claypot Kiln'],
   ['26','Lizard Lanes'], ['37','Mesquite Hall'], ['39','Sundown Rodeo'],
   ['68','Dustpan Drive-In'], ['79','Agave Arena'], ['88','Dry Creek Depot'],
   ['93','Hawk Ridge'], ['95','Lost Boot Museum'], ['97','Rattler Ranch']
-].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 }))
+].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
+  '44': ['courthouse', 1, -1], '35': ['waterTower', 1, -1], '42': ['missionChurch', 1, 1], '04': ['grainSilo', 1, -1],
+  '48': ['mineHeadframe', 1, -1], '60': ['desertWindmill', 1, 1], '22': ['cactusGate', 1, 1]
+})
 
 // Unique odd-parity crossings nearest to florence_layout.json spots.
 const pickups = ('05 07 14 16 18 25 27 32 34 36 38 41 43 45 47 49 52 54 ' +
@@ -48,6 +52,14 @@ export const florence = {
   ramps: [
     { ...point('31'), dx: 0, dz: 1, length: 24, width: 10, rise: 5 },
     { ...point('64'), dx: 1, dz: 0, length: 20, width: 10, rise: 4 }
+  ],
+  // Things to jump off, over and into. Blocks are [column, row] from the northwest. See docs/CONTENT.md.
+  features: [
+    { kind: 'wash', name: 'DRY WASH JUMP', blocks: [[6, 4], [7, 4]] },
+    { kind: 'site', name: 'COPPER PIT', block: [2, 5], dir: 'e' },
+    { kind: 'rooftops', name: 'FALSE FRONT HOP', block: [5, 3], dir: 's' },
+    { kind: 'flyover', name: 'RAILROAD GAP', blocks: [[1, 6], [1, 7]], dir: 's', gap: true },
+    { kind: 'corkscrew', name: 'FEED LOT SPIRAL', block: [3, 6], dir: 'e' }
   ],
   shortcuts: [
     { name: 'Cotton Cut', from: point('14'), to: point('25'), width: 16 },

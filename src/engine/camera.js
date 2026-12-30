@@ -15,7 +15,7 @@ export class Chase {
     const yaw = this.yaw + (orbit || 0), dist = 6.7 + speed * 0.028 + (car.boosting ? 0.7 : 0), up = 2.75, s = Math.sin(yaw), c = Math.cos(yaw);
     const hx = p.x, hy = this.y + 1.9, hz = p.z; let x = p.x - s * dist, y = this.y + up - this.slope * dist * 0.75, z = p.z - c * dist;
     const clear = Math.max(0.25, city.clear(hx, hy, hz, x, y, z)); this.room = clear < this.room ? clear : damp(this.room, clear, 4, dt);
-    x = lerp(hx, x, this.room); y = lerp(hy, y, this.room); z = lerp(hz, z, this.room); y = Math.max(y, city.height(x, z) + 1.1);
+    x = lerp(hx, x, this.room); y = lerp(hy, y, this.room); z = lerp(hz, z, this.room); y = Math.max(y, Math.min(city.height(x, z), p.y < city.height(p.x, p.z) - 0.8 ? city.floor(x, z) : Infinity) + 1.1);
     this.shake = Math.max(0, this.shake - dt * 2.4); const k = this.shake * this.shake * 0.5;
     this.cam.position.set(x + (Math.random() - 0.5) * k, y + (Math.random() - 0.5) * k, z + (Math.random() - 0.5) * k);
     const ahead = 6; this.cam.lookAt(p.x + s * ahead, this.y + 1.35 + this.slope * ahead * 1.1, p.z + c * ahead);

@@ -2,6 +2,8 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
+**Version 0.13.0**: landmarks you can steer by and get fares to, seven or eight on each map; signed stunt ramps, rooftop runs, garage spirals and flyovers; and pits, canals and a pier to misjudge.
+
 **Version 0.12.0**: every pickup puts the time its trip needs on the shift clock, and drivers, riders and people on the street have proper bodies.
 
 **Version 0.11.0**: clearer menus, an arrow that lies flat and points where to go, and a shift clock that fast driving can really stretch.
@@ -34,6 +36,8 @@ Then open http://localhost:8000.
 
 - **DRIVER:** START SHIFT and FREE DRIVE both ask who is driving. Left and right to choose, Enter to go. Your last pick is remembered.
 - **START SHIFT:** 60 seconds on the clock. Stop inside a coloured ring to pick someone up (the colour is the fare: red is short and cheap, green is far and pays most), then follow the arrow and stop inside the zone. Every pickup adds the time the trip needs at a good pace: about 7 seconds for 200 m, 30 for a kilometre. Drive faster and you keep the difference. The drop-off adds a bonus: Speedy 5 seconds, Normal 2, Slow none. Each fare you take makes the next pickup 4% tighter, down to half, so every shift ends. The bar on the fare card shows what stopping now would add.
+- **LANDMARKS:** most fares end at one. The card shows its name and shape in its own colour; stop on the painted ring at its corner.
+- **JUMPS:** orange chevrons, cones and a banner mark a ramp. Air pays tips. Miss, and a pit has a ramp out, while water costs you a second or two before you are put back on the road.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
 - **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.

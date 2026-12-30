@@ -3,9 +3,9 @@ export const driverStatBounds = { min: 1, max: 5, total: 9 }
 
 export const drivers = [
   {
-    id: 'pippa', name: 'Pippa Skeg', homeMap: 'kiteBay', persona: 'daredevil',
+    id: 'pippa', name: 'Pippa Skeg', model: 'Pippa', homeMap: 'kiteBay', persona: 'daredevil',
     personality: 'Always takes the splash seat',
-    bio: 'Pippa tested diving boards at Foamcrest Pool. She still scores every landing out of ten, even with a trunk full of groceries.',
+    bio: 'Pippa tested diving boards under the Foamcrest Wheel. She still scores every landing out of ten, even with a trunk full of groceries.',
     direction: 'Bright young alto with a springy bounce. Call the yell like a dive score and grin through the finish.',
     voice: {
       pickup: ['You’re in the splash seat!', 'Feet first, here we go!'],
@@ -110,7 +110,7 @@ export const drivers = [
   {
     id: 'suzu', name: 'Suzu Fold', homeMap: 'tokyo', persona: 'observer',
     personality: 'Quietly competitive',
-    bio: 'Suzu folds old meter slips into cranes on Ginza Promenade. Each one rides on the dash until a passenger spots a faster route.',
+    bio: 'Suzu folds old meter slips into cranes outside the Ginza Clockhouse. Each one rides on the dash until a passenger spots a faster route.',
     direction: 'Soft low mezzo with even breath. Snap out a short sharp warning and let a private smile color the sign-off.',
     voice: {
       pickup: ['Know a shortcut? Impress me.', 'One receipt, one crane. Let’s go.'],

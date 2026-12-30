@@ -62,7 +62,7 @@ test('Tokyo fills all 81 crossings and keeps the original party economics', () =
   assert.deepEqual([pickups.length, destinations.length, city.ramps.length], [40, 39, 2])
   assert.equal(new Set(pickups.map(p => p.name)).size, 40)
   assert.deepEqual(destinations.slice(0, 5).map(d => d.name),
-    ['Akihabara Gate', 'Bitstorm Arcade', 'Rainbell Shrine', 'Opal Canopy', 'Ginza Promenade'])
+    ['Akihabara Gate', 'Bitstorm Arcade', 'Rainbell Temple', 'Opal Scramble', 'Ginza Clockhouse'])
   const parties = generate => generate(() => 0.25).filter(f => f.groupName)
     .map(({ stops, meters, tier, baseCents, seconds }) =>
       [stops.map(s => s.passengerId), meters, tier, baseCents, seconds])

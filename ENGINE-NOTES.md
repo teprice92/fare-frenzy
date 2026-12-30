@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.12.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.13.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,45 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.13.0 landmarks, ramps, pits
+
+**What there was before.** Florence, Las Vegas and Tokyo had small props picked by name (`landmarkOf` in `look.js`): courthouse, water tower, missions, windmill and diners; wheel, chapel, fountain, diner; shrine, masts, arcades. Kite Bay had none. No fare preferred them. Those that did not become landmarks are still there.
+
+**Landmarks.** A destination with `landmark: '<kind>'` gets one. `landmarkKinds.js` (no Three.js) has the footprint, solids, pools, icon and colour of 29 kinds; `landmarkView.js` has a builder of the same name for each. `City.placeHeroes` gives it a block, or the shore outside the last street, turns it to face the crossing and fills the rest of the block round it (`city.heroes`). A new map needs only content; a new kind needs one row and one builder.
+
+| Map | Landmarks |
+|---|---|
+| Las Vegas | Skyjack Needle, Ooh-La-La Tower, Bella Laguna, Moonbeam Pyramid, Howdy Sign, Jousting Jack Castle, Starlace Wheel, Mount Kaboom |
+| Tokyo | Rainbell Temple, Opal Scramble, Ginza Clockhouse, Tuner Tower, Cloudpin Spire, Mecha Colossus, Starpin Wheel |
+| Florence | Pinal County Courthouse, Water Tower, Mission Church, Cotton Row Silos, Copper Spur Mine, Sunwheel Windmill, Ocotillo Garden |
+| Kite Bay | Hullabaloo Light, Foamcrest Wheel, Sundial Boardwalk, Sandglass Marina, Windward Arch, Ripple Aquarium, Needlepoint Tower |
+
+**Fares.** `pickFare` (`src/content/landmarks.js`) draws the pickup as before, then sends the fare to a landmark 85% of the time if that pickup has one within its class. Measured over 40 boards a map, 61 to 70% of fares end at one: 35 to 49% of 200 m hops, 64 to 91% of the two longest classes. Prices and seconds are untouched, and still measured to the crossing; `Shift` moves the goal to `drop`. The first try chose landmark pairs directly, which pulled the pickups in around them and cut an expert's shift from 377 to 286 s.
+
+**Ramps and pits.** `features.js` turns `city.features` into slopes, slabs, spans, posts and pits; `featureView.js` draws them. Kinds: `site`, `rooftops`, `corkscrew`, `flyover`, `canal`, `wash`, `pier` (docs/CONTENT.md). `Sim.pits` handles falling in: water puts the cab back on the road after 1.2 s, a dry pit has a ramp out and lifts the cab out after 9 s. Landing in a hole is no stunt, and falling in ends the combo. The streets are still a grid; what varies it is open blocks, diagonal runs over them, uneven frontage round landmarks, and a pier outside it.
+
+**Economy.** `tools/sim-economy.mjs --seeds 6`, 24 shifts a row, median length:
+
+| Driver | v0.12.0 | v0.13.0 |
+|---|---|---|
+| expert | 377 s | 364 s |
+| good | 275 s | 248 s |
+| average | 153 s | 154 s |
+| beginner | 116 s | 121 s |
+
+The standard deviation is 13 to 47 s. "Good" is the one to watch.
+
+**Cost.** Landmarks add 20 to 30 meshes and 25,000 to 28,000 triangles a map, features 6 or 7 meshes and 12,000 to 16,000, before the shadow pass. Moving parts reuse their matrices; nothing is allocated per frame.
+
+`car.js`, `lean.js` and `traffic.js` are identical to v0.12.0. `bot.js` knows about off-crossing goals, and `camera.js` follows the cab into a pit.
+
+**Checked.** All tests, `tests/landmarks.test.mjs` new: every ramp pays at full gas, every garage can be driven to its roof and jumped off, every hole lets go. Content without landmarks and features still gives the old layouts to the byte. In headless Chromium with software rendering: all 29 landmarks and most of the jumps, the card, a jump, a pit and a splash. Pictures are `docs/fare-frenzy-v013-*.png`, not in git, like the earlier ones.
+
+Not checked: a real GPU or its frame rate, a phone or gamepad, and a person's feel for the ramps.
+## Pippa's own model (unreleased, no version bump)
+
+`driver.model` in the content names a body for a cabbie, as `cab.model` does for a cab. Only Pippa has one. `driverPerson` in `people.js` makes a cabbie and is used by the cab, the driver screen and the portraits. All start in the coded shape and change when `driver-pippa` arrives; if it is missing or broken they stay in it. Portraits are taken again when a model comes in (`onPortrait`). A driver's seat height follows the model, and their legs are stretched out like those of riders in models. Poses are untouched: orientation, scale, seat, teeth and shoulder weights are all put right in `tools/import-models.py`, with her numbers in `tools/models.json` (docs/MODEL-ASSETS.md).
 
 ## v0.12.0 distance time, people with bodies
 
@@ -429,19 +468,20 @@ Files dropped on the window: a `.glb` is tried as the cab, a sound named after i
 | `car.js` | The handling. All numbers are in `TUNING` at the top |
 | `city.js` | Ground height, solids, ramps, road graph, block filling |
 | `traffic.js`, `peds.js`, `shift.js` | Traffic and near misses, pedestrians, clocks and fares |
+| `features.js`, `landmarkKinds.js` | Ramps, roofs and pits; landmarks as data |
 | `bot.js` | Plays with the same inputs as a person. Title screen and headless checks |
 | `content.js`, `defaults.js` | Content gateway and the built-in fallback |
 | `game.js` | Screens, map switching, frame loop, events to pictures and sound |
 | `mapCard.js` | The map pictures on the title screen |
 | `lean.js` | How the body sits: hill angle, roll, nose dip, squash. No Three.js |
-| `cityView.js`, `street.js`, `desert.js`, `neon.js`, `tokyo.js`, `actors.js`, `carView.js`, `people.js`, `riders.js`, `cabin.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
+| `cityView.js`, `landmarkView.js`, `featureView.js`, `street.js`, `desert.js`, `neon.js`, `tokyo.js`, `actors.js`, `carView.js`, `people.js`, `riders.js`, `cabin.js`, `cabs.js`, `arrow.js`, `fx.js`, `post.js`, `camera.js`, `geo.js` | Drawing |
 | `poses.js` | How people move. No Three.js |
 | `look.js` | Content colours with fallbacks. No Three.js |
 | `models.js` | Loads GLBs, as text or binary |
 | `audio.js`, `audioBank.js`, `music.js`, `synth.js` | Mixer, slots and clips, music, stand-in sounds. `synth.js` needs no Web Audio |
 | `input.js`, `fullscreen.js`, `hud.js`, `style.css`, `money.js` | Controls, overlay, dollar text |
 
-The simulation files (first five rows) and `lean.js` never import Three.js, so they run in Node.
+The simulation files (first six rows) and `lean.js` never import Three.js, so they run in Node.
 
 ## Handling
 

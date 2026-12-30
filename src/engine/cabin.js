@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { box, merge, tint } from './geo.js';
 import { cornerLoad } from './lean.js';
-import { Person, SEATED } from './people.js';
+import { driverPerson, SEATED } from './people.js';
 import { drive, feel, newRide, react, sit } from './poses.js';
 
 /** Hip positions in the cab body's own metres: nose +z, left +x. The back seat fills from the kerb side, then the middle, the far side and the front. */
@@ -22,6 +22,9 @@ function furniture(shelf, back = true) {
 const DASH = 0.85, dash = () => merge([box(1.5, 0.3, 0.3, 0, 0.72, 0.21, '#17181d'), box(1.46, 0.05, 0.42, 0, 0.88, 0.27, '#24262e'), box(0.22, 0.13, 0.1, 0, 0.96, 0.13, '#2c2f38'), box(0.17, 0.07, 0.02, 0, 0.965, 0.075, '#ff5b2e')]);
 const rim = () => merge([tint(new THREE.TorusGeometry(0.17, 0.019, 6, 18), '#15161b'), box(0.32, 0.03, 0.02, 0, 0, 0, '#2c2e36'), box(0.03, 0.17, 0.02, 0, -0.08, 0, '#2c2e36'), box(0.08, 0.08, 0.05, 0, 0, 0, '#3a3d47')]);
 
+/** Models have longer legs: stretched out, or they go through the floor. */
+function stretch({ model, pose }) { if (model) { pose.kneeL *= 0.2; pose.kneeR *= 0.2; pose.hipL += 0.28; pose.hipR += 0.28; } }
+
 export class Cabin {
   /** @param who the driver, as cabbie() in roster.js describes them */
   constructor(who) {
@@ -30,7 +33,9 @@ export class Cabin {
     this.ride = newRide(); this.riders = []; this.steer = 0; this.hire(who);
   }
   /** Someone else takes the wheel. */
-  hire(who) { if (this.driver?.who.id === who.id) return; this.driver?.dispose(); this.driver = new Person(who).scale(SEATED); this.driver.shadow(false); this.place(this.driver, [0.38, 0.47, 0.24]); }
+  hire(who) { if (this.driver?.who.id === who.id) return; this.driver?.dispose(); this.driver = driverPerson(who).scale(SEATED); this.driver.shadow(false); this.settle(); }
+  /** The driver on their seat, as tall as they are now. */
+  settle() { this.driverOver = this.driver.over; this.place(this.driver, [0.38, 0.47, 0.24]); }
   /** A hat or a hairdo that would go through the roof sinks its owner into the seat. `out`: no roof over this one. */
   place(p, [x, y, z, out]) { if (p.over && this.room && !out) y = Math.min(y, this.room - p.over * p.group.scale.x); p.sat = y; p.group.position.set(x, y - p.hip * p.group.scale.x, z); p.group.rotation.set(0, 0, 0); this.group.add(p.group); }
   /** Follows the cab from model to model. Models without open windows keep everyone out of sight; one without a roof brings its own seats, `seat` higher or lower than ours. `seats` says where riders go in a cab with only one bench.
@@ -51,7 +56,7 @@ export class Cabin {
   update(dt, car, time) {
     if (!this.group.visible) return; const { ride } = this;
     if (dt) { feel(ride, { load: cornerLoad(car), accel: car.accelNow, grounded: car.grounded }, dt); this.steer += (car.steer - this.steer) * (1 - Math.exp(-14 * dt)); }
-    this.turn.rotation.z = this.steer * 1.9; this.driver.set(drive(this.driver.pose, ride, { steer: this.steer, slip: car.slip, back: car.forward < -1 }, time));
-    for (const r of this.riders) { const { p, seat } = r; if (r.over !== p.over) { r.over = p.over; this.place(p, this.seats[seat]); } sit(p.pose, time + seat); react(p.pose, ride, time, seat); if (p.model) { p.pose.kneeL *= 0.2; p.pose.kneeR *= 0.2; p.pose.hipL += 0.28; p.pose.hipR += 0.28; } p.set(); }   // models have longer legs: stretched out, or they go through the floor
+    this.turn.rotation.z = this.steer * 1.9; if (this.driverOver !== this.driver.over) this.settle(); drive(this.driver.pose, ride, { steer: this.steer, slip: car.slip, back: car.forward < -1 }, time); stretch(this.driver); this.driver.set();
+    for (const r of this.riders) { const { p, seat } = r; if (r.over !== p.over) { r.over = p.over; this.place(p, this.seats[seat]); } sit(p.pose, time + seat); react(p.pose, ride, time, seat); stretch(p); p.set(); }
   }
 }

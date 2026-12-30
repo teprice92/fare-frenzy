@@ -1,7 +1,10 @@
 // Draws the city from city.js: streets, blocks, buildings, ramps, water and sky. Colours come from content `city.visual` (look.js).
 import * as THREE from 'three';
 import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
+import { featureView } from './featureView.js';
 import { Quads } from './geo.js';
+import { colorOf } from './landmarkKinds.js';
+import { landmarkView } from './landmarkView.js';
 import { LightMap, neonDress, SMEAR, SPILL, tubesOf } from './neon.js';
 import { THEMES, visualOf } from './look.js';
 import { Street } from './street.js';
@@ -38,9 +41,11 @@ export class CityView {
     if (this.desert) { const sand = mixed(v.sidewalk, '#c07f4c', 0.42), dirt = sand.clone().multiplyScalar(0.86); Object.assign(this.col, { sand, shore: sand, park: sand, fill: dirt, homes: sand.clone().multiplyScalar(0.94), farm: mixed(v.sidewalk, '#7d5233', 0.7) }); }
     if (this.night) { this.sunDir.value.set(0.36, 0.27, 0.9).normalize(); this.light = new LightMap(city.bounds); if (this.wet) this.light.mirror = new LightMap(city.bounds); const sand = mixed(v.sidewalk, '#6b5a6e', 0.5); Object.assign(this.col, { sand, shore: sand, park: sand, fill: walk.clone().multiplyScalar(0.7), homes: sand.clone().multiplyScalar(0.85), plaza: walk, resort: walk.clone().multiplyScalar(0.9), garden: mixed(v.sidewalk, '#3f6b58', 0.5), motel: road.clone().multiplyScalar(2.6), lot: road.clone().multiplyScalar(2.6), road: road.clone().multiplyScalar(2.2), cross: road.clone().multiplyScalar(2.35), line: C('#d9d6e6'), yellow: C('#e0a530') }); }
     if (this.dense) { const lane = road.clone().multiplyScalar(1.7), earth = mixed(v.sidewalk, '#2c5044', 0.6); Object.assign(this.col, { road: road.clone().multiplyScalar(1.45), cross: road.clone().multiplyScalar(1.55), lot: lane, fill: lane, garden: earth, shore: walk, kerb: mixed(v.sidewalk, '#ffffff', 0.25), line: C('#cfd9ea') }); }
+    Object.assign(this.col, { hero: this.dense ? walk : this.night ? this.col.resort : this.desert ? mixed(v.sidewalk, '#c07f4c', 0.2) : this.col.plaza, works: this.night ? this.col.lot : this.desert ? this.col.sand : mixed(v.sidewalk, '#a8835c', 0.5) });
     this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
     this.street = new Street(city, v, this.light); this.group.add(this.street.group);
     if (this.desert && !this.dense) this.open();
+    this.heroes = landmarkView(city, { light: this.light, time: this.wave, haze: this.haze, still: this.still }); this.group.add(this.heroes.group, featureView(city, v, { light: this.light, time: this.wave }).group);
     if (this.night) {
       const many = (geo, list, material = this.street.flat, shadow = true) => this.street.many(geo, list, material, shadow);
       this.dress = this.dense ? tokyoDress(city, v, this.light, this.wave, this.still, this.haze, many) : neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); this.light.mirror?.bake(true);
@@ -49,7 +54,7 @@ export class CityView {
     if (this.wet) for (const o of this.group.children) if (o.material?.customProgramCacheKey?.().startsWith('ground')) o.renderOrder = 1;   // wet asphalt is the dearest surface here: after the buildings, so only what shows is shaded
     if (this.wet && !this.still) { this.rain = new Rain(this.light); this.group.add(this.rain.mesh); }
   }
-  update(sim, camera) { this.dome.position.copy(camera.position); if (!this.still || !this.night) this.wave.value = sim.time; this.street.update(sim); this.dress?.update(sim.time); this.rain?.update(sim.time, camera); }
+  update(sim, camera) { this.dome.position.copy(camera.position); if (!this.still || !this.night) this.wave.value = sim.time; this.street.update(sim); this.dress?.update(sim.time); this.heroes.update(sim.time); this.rain?.update(sim.time, camera); }
 
   /** Asphalt grain, paving joints and mown grass, from world position. No textures to download. */
   groundMaterial(options = {}) {
@@ -87,9 +92,10 @@ export class CityView {
       });
       out.push([hi, 'end', 0]); return out;
     };
-    const X = cuts(city.X, B.x0, B.x1), Z = cuts(city.Z, B.z0, B.z1), kinds = new Map(city.kinds.map((k) => [`${k.i},${k.j}`, k.kind]));
+    const X = cuts(city.X, B.x0, B.x1), Z = cuts(city.Z, B.z0, B.z1), holed = (l, a, b) => { for (const p of city.pits) for (const at of [p[a], p[b]]) { const k = l.findIndex((c, n) => at > c[0] + 0.01 && at < (l[n + 1]?.[0] ?? -Infinity) - 0.01); if (k >= 0) l.splice(k + 1, 0, [at, l[k][1], l[k][2]]); } }, kinds = new Map(city.kinds.map((k) => [`${k.i},${k.j}`, k.kind]));
+    holed(X, 'x0', 'x1'); holed(Z, 'z0', 'z1');          // cut along the edges of every pit, then leave the pit out: featureView.js draws its inside
     for (let a = 0; a < X.length - 1; a++) for (let b = 0; b < Z.length - 1; b++) {
-      const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0];
+      const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (city.pits.some((p) => mx > p.x0 && mx < p.x1 && mz > p.z0 && mz < p.z1)) continue;
       const kind = kinds.get(`${i},${j}`);
       const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'kerb' || kz === 'kerb' ? COL.kerb : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
       const surface = this.dense && col === COL.garden ? GRASS : col === COL.shore ? (this.dense ? FILL : this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park ? GRASS : FILL;
@@ -125,6 +131,8 @@ export class CityView {
       }
     }
     if (this.dense) this.scramble(q, h);
+    // Where to stop at a landmark: a ring in its colour and a path to its door.
+    for (const o of city.heroes) { const c = C(colorOf(o.kind)).lerp(C('#ffffff'), 0.15).multiplyScalar(this.night ? 0.8 : 1), N = 28, p = (k, r) => h(o.drop.x + Math.cos((k / N) * Math.PI * 2) * r, o.drop.z + Math.sin((k / N) * Math.PI * 2) * r, 0.05); for (let k = 0; k < N; k++) { q.add(p(k, 8), p(k, 9.2), p(k + 1, 9.2), p(k + 1, 8), c, PAINT); if (k % 2) q.add(p(k, 5.4), p(k, 6.2), p(k + 1, 6.2), p(k + 1, 5.4), c, PAINT); } this.light?.add(o.drop.x, o.drop.z, 20, C(colorOf(o.kind)), 0.9); }
     // Shortcut lanes: worn dirt between chevrons, so they read as drivable.
     for (const s of city.shortcuts) {
       const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len, w = s.width / 2;
@@ -214,7 +222,7 @@ export class CityView {
     const q = new Quads(), a = C('#ff7a1a'), b = C('#ffe9d2'), side = C('#c9551a'), { city } = this;
     for (const r of city.ramps) {
       const L = r.dx ? r.x1 - r.x0 : r.z1 - r.z0, W = r.dx ? r.z1 - r.z0 : r.x1 - r.x0, n = Math.max(3, Math.round(L / 3));
-      const at = (t, o, top) => { const x = r.dx ? (r.dx > 0 ? r.x0 + t * L : r.x1 - t * L) : r.x0 + (o + 0.5) * W, z = r.dx ? r.z0 + (o + 0.5) * W : r.dz > 0 ? r.z0 + t * L : r.z1 - t * L; return [x, top ? city.rampHeight(r, x, z) + 0.02 : city.height(x, z) - 1, z]; };
+      const at = (t, o, top) => { const x = r.dx ? (r.dx > 0 ? r.x0 + t * L : r.x1 - t * L) : r.x0 + (o + 0.5) * W, z = r.dx ? r.z0 + (o + 0.5) * W : r.dz > 0 ? r.z0 + t * L : r.z1 - t * L; return [x, top ? city.rampHeight(r, x, z) + 0.02 : (r.base ?? city.height(x, z)) - (r.base === undefined ? 1 : 0), z]; };
       for (let k = 0; k < n; k++) {
         const t0 = k / n, t1 = (k + 1) / n; q.add(at(t0, -0.5, 1), at(t0, 0.5, 1), at(t1, 0.5, 1), at(t1, -0.5, 1), k % 2 ? a : b);
         for (const s of [-0.5, 0.5]) q.add(at(t0, s, 1), at(t1, s, 1), at(t1, s, 0), at(t0, s, 0), side);
@@ -252,7 +260,7 @@ export class CityView {
     // Rail along the edge of the world.
     const q = new Quads(), red = C('#e8483c'), white = C('#fff8ea');
     const rail = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 5); for (let k = 0; k < n; k++) { const p = (t) => [ax + ((bx - ax) * t) / n, az + ((bz - az) * t) / n], [x0, z0] = p(k), [x1, z1] = p(k + 1), y0 = this.city.height(x0, z0), y1 = this.city.height(x1, z1); q.add([x0, y0 + 1.2, z0], [x1, y1 + 1.2, z1], [x1, y1 + 0.35, z1], [x0, y0 + 0.35, z0], k % 2 ? red : white); } };
-    rail(B.x0, B.z0, B.x1, B.z0); rail(B.x1, B.z0, B.x1, B.z1); rail(B.x1, B.z1, B.x0, B.z1); rail(B.x0, B.z1, B.x0, B.z0);
+    rail(B.x0, B.z0, B.x1, B.z0); const deck = this.city.works.find((w) => w.kind === 'pier'); if (deck) { rail(B.x1, B.z0, B.x1, deck.z0); rail(B.x1, deck.z1, B.x1, B.z1); } else rail(B.x1, B.z0, B.x1, B.z1); rail(B.x1, B.z1, B.x0, B.z1); rail(B.x0, B.z1, B.x0, B.z0);
     this.group.add(q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     // Hills across the water, already the colour of the air between.
     const hills = new Quads(), far = C(this.visual.fog).lerp(C(this.visual.sky), 0.4).multiply(C('#a9c9c0')), pale = far.clone().lerp(C(this.visual.fog), 0.6), N = 96;
@@ -282,9 +290,9 @@ export class CityView {
   signs(destinations) {
     const { city } = this, o = city.X[0].width / 2 + 3, pole = new THREE.MeshLambertMaterial({ color: '#3a3f4a' }), poles = [];
     for (const d of destinations) {
-      const x = d.x + (d.x > 0 ? -o : o), z = d.z + (d.z > 0 ? -o : o), y = city.height(x, z);
+      const hero = city.heroes.find((k) => k.id === d.id), x = d.x + (hero ? -hero.sx * o : d.x > 0 ? -o : o), z = d.z + (hero ? -hero.sz * o : d.z > 0 ? -o : o), y = city.height(x, z);
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
-      g.fillStyle = '#16181f'; g.fillRect(0, 0, 512, 128); g.fillStyle = this.visual.accent; for (let k = 0; k < 32; k++) g.fillRect(k * 16, k % 2 ? 0 : 8, 16, 8);
+      g.fillStyle = '#16181f'; g.fillRect(0, 0, 512, 128); g.fillStyle = hero ? colorOf(hero.kind) : this.visual.accent; for (let k = 0; k < 32; k++) g.fillRect(k * 16, k % 2 ? 0 : 8, 16, 8);
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; let size = 64; do g.font = `800 ${size -= 3}px "Barlow Condensed", "Arial Narrow", sans-serif`; while (g.measureText(d.name.toUpperCase()).width > 480); g.fillText(d.name.toUpperCase(), 256, 74);
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); s.scale.set(13, 3.25, 1); s.position.set(x, y + 9, z); this.group.add(s);

@@ -3,6 +3,8 @@ export * from './models.js'
 import { drivers, driverStatBounds } from './drivers.js'
 export * from './drivers.js'
 import { districts } from './polish.js'
+import { pickFare } from './landmarks.js'
+export { landmarkShare } from './landmarks.js'
 export { titleTheme, stingers, drivingSounds } from './polish.js'
 import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
 import { lasVegas, vegasPassengers, vegasGroups } from './vegas.js'
@@ -79,6 +81,16 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
     r.width <= width && r.length < spacing), 'Invalid ramp')
   check(shortcuts.every(s => label(s.name) && node(s.from) && node(s.to) &&
     s.from.x !== s.to.x && s.from.z !== s.to.z && positive(s.width) && s.width <= width), 'Invalid shortcut')
+  // A landmark's forecourt is off the crossing but beside it, so the street distance is still the fare's.
+  check(destinations.every(d => d.landmark === undefined || (label(d.landmark) &&
+    d.corner?.length === 2 && d.corner.every(n => n === 1 || n === -1) &&
+    [d.drop?.x, d.drop?.z].every(Number.isFinite) &&
+    Math.max(Math.abs(d.drop.x - d.x), Math.abs(d.drop.z - d.z)) <= width)), 'Invalid landmark')
+  const onMap = b => Array.isArray(b) && b.length === 2 && b.every(Number.isInteger) &&
+    b[0] >= 0 && b[1] >= 0 && b[0] < columnHeights.length - 1 && b[1] < rowHeights.length - 1
+  check((map.features ?? []).every(f => label(f?.kind) && label(f.name) &&
+    (f.kind === 'pier' || (f.blocks ?? [f.block]).every(onMap)) &&
+    (f.dir === undefined || 'nsew'.includes(f.dir))), 'Invalid feature')
   check(tiers.map(t => t.id).join() === 'red,orange,yellow,light-green,green' &&
     tiers.every((t,i) => positive(t.spawnWeight) && positive(t.radius) && t.radius <= width/2 && /^#[a-f0-9]{6}$/i.test(t.color) &&
       (i ? positive(t.minMeters) && t.minMeters > tiers[i-1].minMeters &&
@@ -166,11 +178,7 @@ function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...
 
   function generateFares(random = Math.random, { groups: includeGroups = true } = {}) {
     validateContent(city, passengers, traffic)
-    function pick(options) {
-      const n = random()
-      check(Number.isFinite(n) && n >= 0 && n < 1, 'Expected random number in [0,1)')
-      return options[Math.floor(n * options.length)]
-    }
+    const marks = new Set(city.destinations.filter(d => d.landmark).map(d => d.id))
     const available = [...city.pickups]
     const parties = includeGroups ? reserveGroups(available) : new Map()
     return passengers.map(p => {
@@ -181,7 +189,7 @@ function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...
         if (price.tier === p.tier) choices.push({ pickupId: a.id,
           stops: [{ passengerId: p.id, destinationId: b.id }], ...price })
       }
-      const fare = pick(choices)
+      const fare = pickFare(choices, f => marks.has(f.stops[0].destinationId), random)
       validateFare(fare)
       available.splice(available.findIndex(a => a.id === fare.pickupId), 1)
       return fare

@@ -1,4 +1,5 @@
 import { districts, performance } from './polish.js'
+import { withLandmarks } from './landmarks.js'
 import { arrowThemes } from './city.js'
 import { passengers } from './passengers.js'
 import { groups } from './fares.js'
@@ -16,19 +17,22 @@ function point(address) {
 }
 
 // Billboard order follows the night run from Akihabara to Ginza.
-const destinations = [
-  ['40','Akihabara Gate'], ['42','Bitstorm Arcade'], ['44','Rainbell Shrine'],
-  ['46','Opal Canopy'], ['48','Ginza Promenade'],
+const destinations = withLandmarks([
+  ['40','Akihabara Gate'], ['42','Bitstorm Arcade'], ['44','Rainbell Temple'],
+  ['46','Opal Scramble'], ['48','Ginza Clockhouse'],
   ['20','Copper Cat Radio'], ['60','Diode Depot'], ['80','Antenna Hill'],
   ['11','Pocket Robot Lab'], ['31','Socket Alley'], ['51','Voltage Vault'], ['71','Pixel Pond'],
-  ['02','Solder Street'], ['22','Claw Crane Hall'], ['62','Capsule Castle'], ['82','Bass Drum Bowl'],
-  ['13','Tuner Tower'], ['33','Button Mash Club'], ['53','Mecha Mews'], ['73','Echo Booths'],
+  ['02','Solder Street'], ['22','Claw Crane Hall'], ['62','Cloudpin Spire'], ['82','Bass Drum Bowl'],
+  ['13','Tuner Tower'], ['33','Button Mash Club'], ['53','Mecha Colossus'], ['73','Echo Booths'],
   ['04','Cloud Koi Steps'], ['24','Paper Moon Park'], ['64','Lantern Loop'], ['84','Mistcap Station'],
   ['15','Bento Bridge'], ['35','Glass Fan Theater'], ['55','Silk Kite Court'], ['75','Parasol Plaza'],
-  ['06','Plum Ink Lane'], ['26','Pearl Drop Salon'], ['66','Velvet Viaduct'], ['86','Starpin Suites'],
+  ['06','Plum Ink Lane'], ['26','Pearl Drop Salon'], ['66','Velvet Viaduct'], ['86','Starpin Wheel'],
   ['17','Lacquer Loft'], ['37','Crystal Catwalk'], ['57','Gilt Glove Gallery'], ['77','Ruby Ribbon Row'],
   ['08','Mirror Chime Hall'], ['28','Diamond Dial'], ['68','Satin Skywalk']
-].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 }))
+].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
+  '44': ['temple', -1, -1], '46': ['scramble', 1, -1], '48': ['station', 1, -1], '13': ['redTower', 1, -1],
+  '62': ['skySpire', 1, -1], '53': ['robot', -1, -1], '86': ['bayWheel', -1, -1]
+})
 
 const pickups = [
   ['01','Radio Stair'], ['03','Tin Owl Alley'], ['05','Koi Terrace'], ['07','Silk Moon Steps'],
@@ -54,6 +58,15 @@ export const tokyo = {
   ramps: [
     { ...point('00'), dx: 1, dz: 0, length: 24, width: 10, rise: 5 },
     { ...point('88'), dx: -1, dz: 0, length: 24, width: 10, rise: 5 }
+  ],
+  // Things to jump off, over and into. Blocks are [column, row] from the northwest. Column 5 is the railway's. See docs/CONTENT.md.
+  features: [
+    { kind: 'site', name: 'SUBWAY PIT', block: [6, 3], dir: 'n' },
+    { kind: 'rooftops', name: 'ROOFTOP RELAY', block: [2, 1], dir: 's' },
+    { kind: 'corkscrew', name: 'PARKING SPIRAL', block: [6, 5], dir: 'e' },
+    { kind: 'canal', name: 'KOI CANAL', blocks: [[1, 5], [2, 5]] },
+    { kind: 'flyover', name: 'EXPRESSWAY GAP', blocks: [[0, 3], [0, 4]], dir: 's', gap: true },
+    { kind: 'flyover', name: 'SKYWAY', blocks: [[7, 1], [7, 2]], dir: 'n' }
   ],
   shortcuts: [
     { name: 'Circuit Cut', from: point('30'), to: point('41'), width: 16 },

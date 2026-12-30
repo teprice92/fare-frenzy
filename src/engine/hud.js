@@ -1,4 +1,5 @@
 // Everything drawn over the game: clocks, fare card, meter, boost, combo, call-outs.
+import { colorOf, iconOf, isKind } from './landmarkKinds.js';
 import { cash, dollars } from './money.js';
 
 export class Hud {
@@ -6,6 +7,7 @@ export class Hud {
     this.root = root; this.c = content; this.guide = content.city.arrow?.color || '#25e07a'; root.innerHTML = `
       <div class="clock"><em>SHIFT</em><b data-e="clock"></b><i data-e="bonus"><b></b><span></span></i></div>
       <div class="card" data-e="card"><div class="cardhead"><svg viewBox="-12 -12 24 24" data-e="dir" aria-hidden="true"><path d="M0-10 8 6 0 2-8 6z"/></svg><div><em data-e="cardLabel"></em><b data-e="cardName"></b></div><strong data-e="dist"></strong></div>
+        <div class="mark off" data-e="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-e="markIcon" fill-rule="evenodd"/></svg><span data-e="markText"></span></div>
         <div class="ride" data-e="ride"><b data-e="price"></b><span class="pips" data-e="pips"></span><span data-e="then"></span></div>
         <div class="timer" data-e="timer"><i data-e="timerBar"></i><em data-e="worth"></em><span data-e="timerText"></span></div></div>
       <div class="meter"><div class="total"><em>EARNED</em><b data-e="total"></b></div><div class="current" data-e="current"><em>ON THE METER</em><b data-e="fare"></b><span data-e="tips"></span></div></div>
@@ -29,11 +31,13 @@ export class Hud {
     else this.set('dist', '');
     this.set('cardLabel', fare ? `TAKE ${fare.rider.name.toUpperCase()} TO` : near?.fare.size > 1 ? `NEAREST: GROUP OF ${near.fare.size}` : shift.boarding ? 'GETTING IN' : 'NEAREST FARE'); this.set('cardName', fare ? fare.goal.name : shift.boarding ? shift.boarding.fare.name : near ? near.fare.name : '');
     const shown = fare || shift.boarding?.fare || near?.fare; this.show('ride', !!shown);
+    // A chip in the landmark's own colour, with its outline: the same shape that stands on the skyline.
+    const mark = shown && isKind(shown.goal.landmark) ? shown.goal : null; this.show('mark', !!mark); if (mark && this.marked !== mark.landmark) { this.marked = mark.landmark; this.e.markIcon.setAttribute('d', iconOf(mark.landmark)); this.e.mark.style.setProperty('--m', colorOf(mark.landmark)); } if (mark) this.set('markText', fare ? 'LANDMARK' : mark.name.toUpperCase());
     this.e.card.style.setProperty('--c', fare ? this.guide : shown ? shown.tier.color : '#fff');
     if (shown) {
       this.e.ride.style.setProperty('--k', shown.tier.color); this.set('price', dollars(shown.quote.baseCents)); this.pips(shown);
       const later = shown.stops[shown.leg + 1]?.goal.name;
-      this.set('then', fare ? (later ? `then ${later}` : fare.size > 1 ? 'Last stop: pays the lot' : '') : shown.size > 1 ? 'Paid at the last stop' : `to ${shown.goal.name}`);
+      this.set('then', fare ? (later ? `then ${later}` : fare.size > 1 ? 'Last stop: pays the lot' : '') : shown.size > 1 ? 'Paid at the last stop' : mark ? '' : `to ${shown.goal.name}`);
     }
     // Over the arrow, where the eyes already are. Inside the zone it takes the arrow's place.
     const d = fare ? Math.hypot(goal.x - car.x, goal.z - car.z) : 0, here = !!fare && d < goal.radius;
