@@ -24,16 +24,17 @@ const destinations = withLandmarks([
   ['37','Tuxedo Tacos'], ['51','Starlace Wheel'], ['53','Comet Cabaret'],
   ['55','Mount Kaboom'], ['57','Vow Wow Chapel'],
   ['00','Dry Lake Lookout'], ['02','Cactus Kartway'], ['06','Dust Bunny Bowl'],
-  ['08','Sundog Speedway'], ['11','Tin Horn Stage'], ['15','Midnight Malt'],
+  ['08','Sundog Speedway'], ['11','Tin Horn Guitar Hotel'], ['15','Midnight Malt'],
   ['17','Lasso Lights'], ['22','Card Fan Court'], ['24','Satin Spur Hall'],
   ['26','Backlot Bazaar'], ['28','Rocket Boot Arena'],
   ['60','Pinwheel Port'], ['62','Hush Money Museum'], ['64','Tinsel Terrace'],
-  ['66','Foil Star Fountains'], ['71','Lunar Lanes'], ['73','Pocket Ace Park'],
+  ['66','Foil Star Fountains'], ['71','Moonwater Canals'], ['73','Pocket Ace Park'],
   ['77','Glowbug Garage'], ['80','Dune Dish Array'], ['82','Mirror Maze'],
-  ['84','Cindercone Club'], ['86','Starfall Station'], ['88','Jackpot Junkyard']
+  ['84','Cindercone Club'], ['86','Starfall Coaster Casino'], ['88','Jackpot Junkyard']
 ].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
   '40': ['needle', 1, 1], '42': ['parisTower', -1, -1], '44': ['fountainLake', 1, -1], '46': ['pyramid', -1, -1],
-  '48': ['welcomeSign', 1, -1], '33': ['castle', -1, -1], '51': ['vegasWheel', 1, -1], '55': ['volcano', 1, -1]
+  '48': ['welcomeSign', 1, -1], '33': ['castle', -1, -1], '51': ['vegasWheel', 1, -1], '55': ['volcano', 1, -1],
+  '28': ['sphereArena', 1, -1], '11': ['guitarHotel', 1, -1], '86': ['coasterCasino', -1, -1], '71': ['gondolaCanal', 1, 1]
 })
 
 const pickups = ('01 03 05 07 10 12 14 16 18 21 23 25 27 30 32 34 36 38 ' +

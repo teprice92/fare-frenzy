@@ -20,18 +20,19 @@ function point(address) {
 const destinations = withLandmarks([
   ['40','Akihabara Gate'], ['42','Bitstorm Arcade'], ['44','Rainbell Temple'],
   ['46','Opal Scramble'], ['48','Ginza Clockhouse'],
-  ['20','Copper Cat Radio'], ['60','Diode Depot'], ['80','Antenna Hill'],
+  ['20','Star Cat Tower'], ['60','Diode Depot'], ['80','Antenna Hill'],
   ['11','Pocket Robot Lab'], ['31','Socket Alley'], ['51','Voltage Vault'], ['71','Pixel Pond'],
   ['02','Solder Street'], ['22','Claw Crane Hall'], ['62','Cloudpin Spire'], ['82','Bass Drum Bowl'],
   ['13','Tuner Tower'], ['33','Button Mash Club'], ['53','Mecha Colossus'], ['73','Echo Booths'],
-  ['04','Cloud Koi Steps'], ['24','Paper Moon Park'], ['64','Lantern Loop'], ['84','Mistcap Station'],
+  ['04','Cloud Koi Steps'], ['24','Paper Moon Park'], ['64','Great Lantern Gate'], ['84','Mistcap Station'],
   ['15','Bento Bridge'], ['35','Glass Fan Theater'], ['55','Silk Kite Court'], ['75','Parasol Plaza'],
-  ['06','Plum Ink Lane'], ['26','Pearl Drop Salon'], ['66','Velvet Viaduct'], ['86','Starpin Wheel'],
-  ['17','Lacquer Loft'], ['37','Crystal Catwalk'], ['57','Gilt Glove Gallery'], ['77','Ruby Ribbon Row'],
-  ['08','Mirror Chime Hall'], ['28','Diamond Dial'], ['68','Satin Skywalk']
+  ['06','Plum Ink Lane'], ['26','Pearl Drop Castle'], ['66','Velvet Viaduct'], ['86','Starpin Wheel'],
+  ['17','Lacquer Loft'], ['37','Crystal Catwalk'], ['57','Gilt Glove Gallery'], ['77','Ruby Ribbon Bridge'],
+  ['08','Silver Fin Market'], ['28','Diamond Dial'], ['68','Satin Skywalk']
 ].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
   '44': ['temple', -1, -1], '46': ['scramble', 1, -1], '48': ['station', 1, -1], '13': ['redTower', 1, -1],
-  '62': ['skySpire', 1, -1], '53': ['robot', -1, -1], '86': ['bayWheel', -1, -1]
+  '62': ['skySpire', 1, -1], '53': ['robot', -1, -1], '86': ['bayWheel', -1, -1],
+  '26': ['castleKeep', -1, 1], '08': ['fishMarket', 1, -1], '20': ['animeTower', 1, 1], '64': ['lanternGate', 1, 1], '77': ['riverBridge', 1, 1]
 })
 
 const pickups = [
@@ -48,7 +49,7 @@ const pickups = [
 
 export const tokyo = {
   audio: districts.tokyo.audio,
-  name: 'Tokyo', grid, destinations, pickups, arrow: arrowThemes.tokyo,
+  name: 'Tokyo', seed: 2036, grid, destinations, pickups, arrow: arrowThemes.tokyo,   // the seed lays out the blocks round the landmarks: this one is rich in lantern alleys
   visual: {
     sky: '#060e20', fog: '#234361', sun: '#b5eaff',
     road: '#0c1929', sidewalk: '#405368', accent: '#32efff',

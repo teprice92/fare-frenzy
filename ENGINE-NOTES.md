@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.13.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.14.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,51 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.14.0 more landmarks, forecourts, eight cabbies
+
+**Landmarks.** Twelve on every map: 19 new kinds, 48 in all. The new builders are in `landmarkMore.js`; the rules are those of `landmarkView.js`, which spreads them into its own table. Every quarter of every map has at least two.
+
+| Map | New |
+|---|---|
+| Las Vegas | Rocket Boot Arena (ball of light), Tin Horn Guitar Hotel, Starfall Coaster Casino, Moonwater Canals |
+| Tokyo | Pearl Drop Castle, Silver Fin Market, Star Cat Tower, Great Lantern Gate, Ruby Ribbon Bridge |
+| Florence | Sundown Rodeo, Dry Creek Depot, Old Territorial Jail, Quail Opera House, Jackrabbit Cotton Gin |
+| Kite Bay | Clatterbox Arcade, Ribbonfish Wharf (surf shacks), Barnacle Tide Pools, Foghorn Foundry, Kitewright Sailing Club |
+
+The canals at Moonwater and Ruby Ribbon are real holes (`pools`). Tokyo's `seed` is now 2036: the new landmarks took blocks that had lantern alleys, and this layout has plenty.
+
+**Forecourts.** `plaza.js` (no Three.js) plans a slip loop round the drop-off, a canopy, a roped queue, flags, valet cars and a stand, and leaves out what has no room. `plazaView.js` draws each thing as one instanced mesh for the whole map. `PlazaCrowd` is one more, 44 people lent to the nearest plazas. They skip aside for a cab, wave one in that is about to deliver, and cheer under confetti when it does (`Game.welcome`). Valet cars are ordinary parked cars, so they can be hit.
+
+**Finding it.** At a landmark the drop-off beam also has hoops climbing it and an arrow above it, in the landmark's colour. The arrow grows with distance.
+
+**Fares.** Landmarks have doors: `door-<address>` pickups at their crossings, on top of the map's own, with 12% of single fares as the target. Of the landmarks a fare could go to, it takes one that the fewest riders of the board are going to. `Shift.freshen` runs at each drop-off and re-aims waiting fares that would go back to one of the last three stops, to a place exactly as far away, for the same money and time. It also takes away anyone waiting at the very door the cab has just reached. A cabbie who takes one of the three nearest fares, 720 rides a map:
+
+| Same place twice running | v0.13.0 | v0.14.0 |
+|---|---|---|
+| Florence | 9.9% | 3.2% |
+| Kite Bay | 11.1% | 3.1% |
+| Las Vegas | 10.0% | 2.5% |
+| Tokyo | 8.9% | 1.6% |
+
+Group fares are not re-aimed. Rides that start at a door come to 4 to 7%.
+
+**Economy.** Prices, clocks and grants are untouched. `tools/sim-economy.mjs --seeds 10`, 40 shifts a row, median length:
+
+| Driver | v0.13.0 | v0.14.0 |
+|---|---|---|
+| expert | 362 s | 381 s |
+| good | 248 s | 258 s |
+| average | 155 s | 157 s |
+| beginner | 115 s | 115 s |
+
+**Cost.** Whole frame, all passes, beside the same eight landmarks in both versions: 1 to 26 more draw calls (at most 326) and 23,000 to 214,000 more triangles (at most 1.28 million).
+
+**Cabbies.** All eight have a generated model (docs/MODEL-ASSETS.md). The coded shapes remain as the fallback.
+
+**Checked.** `node --test tests/*.test.mjs`: 182 of 182. In headless Chromium with software rendering: the 19 new landmarks, arriving and delivering by day and by night, and all eight cabbies on the driver screen, with no console errors. The "planted on every street" test now stops once the cab is a street's width off its line: at full boost on Florence's x=300 it clips a road ramp's side, in v0.13.0 too, and what it met far off in the blocks had changed. Pictures are `docs/fare-frenzy-v014-*.png`, not in git, like the earlier ones.
+
+Not checked: a real GPU or its frame rate, a phone or gamepad, and a person's feel for it. The potted trees glow rather brightly at night.
 
 ## v0.13.0 landmarks, ramps, pits
 

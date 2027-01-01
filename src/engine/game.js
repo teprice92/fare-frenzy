@@ -91,6 +91,11 @@ export class Game {
     if (night) { this.air.color.set('#8f93e0').lerp(haze, 0.35); this.air.groundColor.set('#5a4a86'); }
     s.environment = env.texture; s.add(view.group, arrow.group); this.chase.reset(); this.audio.scene(map.id, this.state !== 'drive'); return true;
   }
+  /** Delivered to a landmark's door: the crowd there cheers, and paper flies. */
+  welcome({ fare, rider }) {
+    const at = fare.stops.find((s) => s.rider === rider)?.goal; if (!at?.landmark || !this.actors.welcome(at.x, at.z, this.time)) return; const y = this.city.height(at.x, at.z);
+    for (const [r, g, b] of [[1, 0.35, 0.45], [1, 0.85, 0.3], [0.35, 0.85, 1], [0.6, 1, 0.5]]) this.fx.burst(at.x, y + 3.4, at.z, 16, { life: 1.7, size: 0.3, grow: 0, r, g, b, a: 1, fall: 7 }, 15);
+  }
   cast(sim = this.sim, map = this.content, view = this.cityView) { return new Actors(this.scene, sim, map.city.arrow?.color, view.light, this.cabin); }
   /** Headlamps, and a small light over the cab in the colour of whatever sign or lamp it is passing. Only in the scene at night, so day maps don't pay for them. */
   setNight(on) {
@@ -257,9 +262,9 @@ export class Game {
     else if (e.type === 'comboLost' && e.combo > 1) { hud.call('COMBO LOST', `×${e.combo}`, 'lost'); audio.play('combo-lost'); }
     else if (e.type === 'say') { if (e.key === 'stunt' && this.yelled === this.time) return; const tip = e.key === 'delivery' && this.tipped && e.who.voice?.tipThanks; hud.say(e.name, tip || e.text); const moment = { stunt: 'thrilled', collision: 'scared', timeout: 'timeout', delivery: tip ? 'tip' : 'delivery' }[e.key]; if (moment) audio.say(e.who, moment); }
     else if (e.type === 'pickup') { audio.play('pickup'); this.input.pattern('pickup'); if (e.addSeconds) hud.extra(e.addSeconds, 'PICKUP'); this.tipped = false; this.quips.aboard(this.time); if (e.addSeconds) hud.bannerShow(`+${e.addSeconds}s`, e.fare.size > 1 ? `time to make all ${e.fare.size} stops` : 'time to make it', 'time'); else if (e.fare.size > 1) hud.bannerShow(`GROUP OF ${e.fare.size}`, `${e.fare.size} stops. Paid at the last one.`, 'leg'); }
-    else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('dropoff'); this.input.pattern('pickup'); this.actors.dropOff(e.rider, true, 0); }
+    else if (e.type === 'dropoff') { hud.bannerShow(`STOP ${e.stop} OF ${e.fare.size}`, `${e.rider.name} is out. Next: ${e.fare.goal.name}`, 'leg'); audio.play('dropoff'); this.input.pattern('pickup'); this.actors.dropOff(e.rider, true, 0); this.welcome(e); }
     else if (e.type === 'bail') { this.quips.alone(); hud.bannerShow('NO FARE', e.fare.size > 1 ? `${e.fare.name} walked out. The whole fare is gone.` : `${e.fare.rider.name} walked out`, 'bad'); audio.play('timeout'); this.input.rumble(0.5, 1.4); for (let k = 0; k < e.aboard; k++) this.actors.dropOff(e.fare.stops[e.fare.leg + k].rider, false, k); }
-    else if (e.type === 'delivered') { this.quips.alone(); tallyUp(this.tally, e); hud.bannerShow(`${e.rating.toUpperCase()}${e.addSeconds ? ` +${e.addSeconds}s` : ''}`, `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time bonus`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds, e.rating.toUpperCase()); this.tipped = e.tipsCents > 0; audio.play('delivery'); this.input.pattern('delivery'); this.actors.dropOff(e.rider, e.rating !== 'Slow', 0); }
+    else if (e.type === 'delivered') { this.quips.alone(); tallyUp(this.tally, e); hud.bannerShow(`${e.rating.toUpperCase()}${e.addSeconds ? ` +${e.addSeconds}s` : ''}`, `${cash(e.payoutCents)} banked: ${dollars(e.baseCents)} fare${e.tipsCents ? `, ${cash(e.tipsCents)} tips` : ''}, ${cash(e.bonusCents)} time bonus`, e.rating.toLowerCase()); if (e.addSeconds) hud.extra(e.addSeconds, e.rating.toUpperCase()); this.tipped = e.tipsCents > 0; audio.play('delivery'); this.input.pattern('delivery'); this.actors.dropOff(e.rider, e.rating !== 'Slow', 0); this.welcome(e); }
     else if (e.type === 'over') { this.state = 'over'; this.overAt = this.time; this.unfinished = e.unfinished; this.signOff = this.quips.over(this.time); this.report = this.career.record({ earningsCents: shift.total, deliveries: shift.delivered }); audio.play(this.report.promoted ? 'rank-up' : 'shift-over'); this.menu(true); }
   }
   /** A scrape or a crash, by how hard, which is also what decides the combo. */

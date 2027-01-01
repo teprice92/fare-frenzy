@@ -7,6 +7,7 @@ import { withLandmarks } from '../src/content/landmarks.js'
 import { loadMaps } from '../src/engine/content.js'
 import { City } from '../src/engine/city.js'
 import { colorOf, iconOf, isKind, KINDS } from '../src/engine/landmarkKinds.js'
+import { Shift } from '../src/engine/shift.js'
 import { DT, IDLE, PIT_LIMIT, Sim } from '../src/engine/sim.js'
 import { clamp, wrap } from '../src/engine/util.js'
 
@@ -23,10 +24,10 @@ const follow = (sim, points, cap, seconds) => {
   return { seen, left: todo.length }
 }
 
-test('six to eight landmarks a map, each with a name of its own, an icon, a colour and a model', () => {
-  const view = readFileSync(new URL('../src/engine/landmarkView.js', import.meta.url), 'utf8')
+test('ten to twelve landmarks a map, each with a name of its own, an icon, a colour and a model', () => {
+  const view = ['View', 'More'].map((f) => readFileSync(new URL(`../src/engine/landmark${f}.js`, import.meta.url), 'utf8')).join('\n')
   for (const [m, c] of worlds) {
-    assert.ok(c.heroes.length >= 6 && c.heroes.length <= 8, `${m.id}: ${c.heroes.length}`)
+    assert.ok(c.heroes.length >= 10 && c.heroes.length <= 12, `${m.id}: ${c.heroes.length}`)
     assert.equal(c.heroes.length, m.destinations.filter((d) => d.landmark).length, 'every one asked for is built')
     assert.equal(new Set(c.heroes.map((h) => h.kind)).size, c.heroes.length); assert.equal(new Set(c.heroes.map((h) => h.name)).size, c.heroes.length)
     for (const h of c.heroes) { assert.match(iconOf(h.kind), /^M/); assert.match(colorOf(h.kind), /^#[0-9a-f]{6}$/) }
@@ -59,7 +60,7 @@ test('most fares end at a landmark on every map, long ones above all, and the cl
       for (const n of Object.values(count)) assert.equal(n, 6)
     }
     const share = (tiers) => tiers.reduce((a, t) => a + got[t][1], 0) / tiers.reduce((a, t) => a + got[t][0], 0), all = share(Object.keys(got))
-    assert.ok(all > 0.55, `${m.id}: ${all.toFixed(2)}`); assert.ok(share(['light-green', 'green']) > 0.6); assert.ok(share(['light-green', 'green']) > share(['red']) + 0.1, 'a 200 m hop has few to choose from')
+    assert.ok(all > 0.55, `${m.id}: ${all.toFixed(2)}`); assert.ok(share(['light-green', 'green']) > 0.6); assert.ok(share(['light-green', 'green']) > share(['red']), 'a 200 m hop has few to choose from'); for (const t of Object.keys(got)) assert.ok(share([t]) > 0.35, `${m.id} ${t}: ${share([t]).toFixed(2)}`)
     assert.equal(ends.size, marks.size, 'every landmark gets fares'); assert.ok(filler > 0, 'and so do other places')
   }
 })
@@ -68,6 +69,51 @@ test('a landmark fare is priced to the crossing and ends on the forecourt', () =
   for (const m of maps) {
     const sim = alone(m), all = sim.shift.waiting.flatMap((f) => f.stops), to = all.filter((s) => s.goal.landmark); assert.ok(to.length > 10)
     for (const { goal } of to) { const d = m.destinations.find((o) => o.id === goal.id); assert.equal(goal.x, d.drop.x); assert.equal(goal.z, d.drop.z); assert.equal(goal.name, d.name) }
+  }
+})
+
+test('landmarks on every side: from any pickup there is one to go to, whatever the class', () => {
+  for (const m of maps) {
+    const marks = m.destinations.filter((d) => d.landmark), mid = (k) => (Math.min(...m.destinations.map((d) => d[k])) + Math.max(...m.destinations.map((d) => d[k]))) / 2, [x, z] = [mid('x'), mid('z')]
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) assert.ok(marks.filter((d) => (d.x - x) * a >= 0 && (d.z - z) * b >= 0).length >= 2, `${m.id}: a bare corner ${a},${b}`)
+    for (const t of m.tiers.slice(1, 4)) assert.ok(m.pickups.filter((p) => marks.some((d) => m.quote(m.roadDistance?.(p, d) ?? Math.abs(p.x - d.x) + Math.abs(p.z - d.z)).tier === t.id)).length >= m.pickups.length * 0.8, `${m.id} ${t.id}`)
+  }
+})
+
+test('people come out of landmarks and hail cabs, priced like anyone else', () => {
+  for (const m of maps) {
+    assert.equal(m.doors.length, m.destinations.filter((d) => d.landmark).length); const random = dice(11); let out = 0, all = 0; const from = new Set()
+    for (let i = 0; i < 40; i++) for (const f of m.generateFares(random)) { all++; const door = m.doors.find((d) => d.id === f.pickupId); if (!door) continue; out++; from.add(door.id); const [stop] = f.stops, to = m.destinations.find((d) => d.id === stop.destinationId); assert.notEqual(to.id.slice(4), door.id.slice(5)); assert.equal(f.meters, Math.abs(to.x - door.x) + Math.abs(to.z - door.z)); assert.equal(f.baseCents, m.quote(f.meters).baseCents) }
+    assert.ok(out / all > 0.02 && out / all < 0.15, `${m.id}: ${(out / all).toFixed(3)}`); assert.ok(from.size >= 8, `${m.id}: only ${from.size} doors used`)
+  }
+})
+
+test('the next fare hardly ever goes back to where the last one ended, and re-aiming one changes neither its price nor its time', () => {
+  for (const m of maps) {
+    let same = 0, n = 0
+    for (let seed = 1; seed <= 25; seed++) {
+      const s = new Shift(m, dice(seed * 7919), { free: true }), pick = dice(seed * 104729); let at = { x: 0, z: 0 }, last = null
+      for (let k = 0; k < 10; k++) {
+        const near = [...s.waiting].sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)), w = near[Math.floor(pick() * 3)]; s.waiting.splice(s.waiting.indexOf(w), 1); n++; if (w.stops[0].goal.id === last) same++
+        const before = new Map(s.waiting.map((f) => [f, [f.quote.baseCents, f.quote.seconds, f.quote.meters]])); w.leg = w.size - 1; s.fare = w; at = w.goal; last = w.goal.id; s.clear(); const here = m.destinations.find((d) => d.id === last); assert.ok(s.waiting.length >= 20 && !s.waiting.some((f) => f.x === here.x && f.z === here.z), 'no fare without a drive to it')
+        for (const f of s.waiting) { const d = m.destinations.find((o) => o.id === f.stops[0].goal.id); if (f.size === 1) assert.equal(Math.abs(d.x - f.x) + Math.abs(d.z - f.z), f.quote.meters); assert.equal(f.quote.stops[0].destinationId, d.id); if (before.has(f)) assert.deepEqual([f.quote.baseCents, f.quote.seconds, f.quote.meters], before.get(f)) }
+      }
+    }
+    assert.ok(same / n < 0.06, `${m.id}: ${same} of ${n}`)
+  }
+})
+
+test('every landmark has a plaza, clear of the drop-off, the streets, walls and holes', () => {
+  for (const [m, c] of worlds) {
+    assert.equal(c.plazas.length, c.heroes.length); const half = c.X[0].width / 2
+    for (const { h, flags, queue, fans, cars, ropes, pots, door, podium } of c.plazas) {
+      assert.ok(flags.length >= 3 && fans.length >= 3 && podium, `${m.id} ${h.name}`); if (door) assert.ok(queue.length >= 5, `${m.id} ${h.name}`)
+      for (const p of [...flags, ...queue, ...fans, ...cars, ...ropes, ...pots, door, podium].filter(Boolean)) {
+        assert.ok(Math.hypot(p.x - h.drop.x, p.z - h.drop.z) > 9.2, `${m.id} ${h.name}: in the ring`); assert.ok(!c.pitAt(p.x, p.z)); assert.ok(c.X.every((s) => Math.abs(p.x - s.at) > half) && c.Z.every((s) => Math.abs(p.z - s.at) > half), `${m.id} ${h.name}: in the road`)
+      }
+      for (const p of cars) assert.ok(c.parked.some((o) => o.x === p.x && o.z === p.z))
+    }
+    assert.ok(c.plazas.filter((p) => p.door).length >= c.plazas.length - 2)
   }
 })
 

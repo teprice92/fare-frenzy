@@ -21,17 +21,18 @@ function point(address) {
 const destinations = withLandmarks([
   ['44','Pinal County Courthouse'], ['35','Water Tower'], ['42','Mission Church'],
   ['77','Old Mission'], ['57','Route 79 Griddle'], ['46','Dust Devil Diner'],
-  ['84','Coyote Counter'], ['75','Quail Mercantile'], ['66','Sunbrick Hotel'],
+  ['84','Coyote Counter'], ['75','Quail Opera House'], ['66','Sunbrick Hotel'],
   ['48','Copper Spur Mine'], ['55','Moonjar Cantina'], ['53','Clock Tower'],
   ['04','Cotton Row Silos'], ['60','Sunwheel Windmill'], ['24','Burro Park'],
-  ['82','Jackrabbit Acres'], ['22','Ocotillo Garden'],
-  ['00','Rimrock Lookout'], ['08','Wash Trailhead'], ['17','Claypot Kiln'],
+  ['82','Jackrabbit Cotton Gin'], ['22','Ocotillo Garden'],
+  ['00','Rimrock Lookout'], ['08','Wash Trailhead'], ['17','Old Territorial Jail'],
   ['26','Lizard Lanes'], ['37','Mesquite Hall'], ['39','Sundown Rodeo'],
   ['68','Dustpan Drive-In'], ['79','Agave Arena'], ['88','Dry Creek Depot'],
   ['93','Hawk Ridge'], ['95','Lost Boot Museum'], ['97','Rattler Ranch']
 ].map(([address, name]) => ({ id: 'poi-' + address, name, ...point(address), radius: 14 })), grid.width / 2, {
   '44': ['courthouse', 1, -1], '35': ['waterTower', 1, -1], '42': ['missionChurch', 1, 1], '04': ['grainSilo', 1, -1],
-  '48': ['mineHeadframe', 1, -1], '60': ['desertWindmill', 1, 1], '22': ['cactusGate', 1, 1]
+  '48': ['mineHeadframe', 1, -1], '60': ['desertWindmill', 1, 1], '22': ['cactusGate', 1, 1],
+  '39': ['rodeoArena', 1, -1], '88': ['railDepot', -1, -1], '17': ['oldJail', -1, -1], '75': ['operaHouse', 1, 1], '82': ['cottonGin', 1, 1]
 })
 
 // Unique odd-parity crossings nearest to florence_layout.json spots.

@@ -15,7 +15,7 @@ function bundle(m, id) {
   if (missing.length) throw new Error(`missing ${missing.join(', ')}`);
   if (!plain(id)) throw new Error('no id');
   m.validateContent?.(); m.generateFares(() => 0);
-  return { ...Object.fromEntries([...DATA, ...CALLS].map((k) => [k, m[k]])), id, builtIn: false };
+  return { ...Object.fromEntries([...DATA, ...CALLS].map((k) => [k, m[k]])), doors: m.doors || [], reroute: m.reroute, id, builtIn: false };
 }
 /** Every playable map, in menu order; never empty.
  * @param load returns the content module; replaceable for tests. `null` asks for the built-in set. */

@@ -18,7 +18,7 @@ export const drivers = [
     stats: { speed: 3, acceleration: 3, handling: 3 }
   },
   {
-    id: 'bram', name: 'Bram Bellfin', homeMap: 'kiteBay', persona: 'regular',
+    id: 'bram', name: 'Bram Bellfin', model: 'Bram', homeMap: 'kiteBay', persona: 'regular',
     personality: 'Patient until the ferry horn blows',
     bio: 'Bram spent years untangling nets at Ribbonfish Wharf. Now he untangles traffic and keeps a folding stool handy for the gull who rides shotgun.',
     direction: 'Weathered bass with long vowels. Give the yell one foghorn blast, then settle into a dockside murmur.',
@@ -33,7 +33,7 @@ export const drivers = [
     stats: { speed: 2, acceleration: 2, handling: 5 }
   },
   {
-    id: 'tansy', name: 'Tansy Rattle', homeMap: 'florence', persona: 'hurried',
+    id: 'tansy', name: 'Tansy Rattle', model: 'Tansy', homeMap: 'florence', persona: 'hurried',
     personality: 'Three errands ahead of everyone',
     bio: 'Tansy ran the breakfast rush at Route 79 Griddle. She calls out turns like short orders and can park before the toast pops.',
     direction: 'Husky mezzo with a brisk diner cadence. Bark warnings across the counter and soften on closing time.',
@@ -48,7 +48,7 @@ export const drivers = [
     stats: { speed: 3, acceleration: 5, handling: 1 }
   },
   {
-    id: 'orris', name: 'Orris Tick', homeMap: 'florence', persona: 'observer',
+    id: 'orris', name: 'Orris Tick', model: 'Orris', homeMap: 'florence', persona: 'observer',
     personality: 'A stickler for good timing',
     bio: 'Orris winds the Clock Tower in Florence. Every noon he tries to cross town in twelve chimes, with a little bow for the last one.',
     direction: 'Light tenor with measured beats and precise consonants. Jump up a register in alarm and end with a formal little bow.',
@@ -63,7 +63,7 @@ export const drivers = [
     stats: { speed: 2, acceleration: 4, handling: 3 }
   },
   {
-    id: 'velva', name: 'Velva Vanish', homeMap: 'lasVegas', persona: 'performer',
+    id: 'velva', name: 'Velva Vanish', model: 'Velva', homeMap: 'lasVegas', persona: 'performer',
     personality: 'Lives for a good gasp',
     bio: 'Velva built the false floors at Trapdoor Theater. Her favorite trick is making the Strip disappear in a single left turn.',
     direction: 'Velvety contralto. Draw the rider in close, pop the yell like a stage reveal and let the last word linger.',
@@ -78,7 +78,7 @@ export const drivers = [
     stats: { speed: 5, acceleration: 1, handling: 3 }
   },
   {
-    id: 'kip', name: 'Kip Clatter', homeMap: 'lasVegas', persona: 'daredevil',
+    id: 'kip', name: 'Kip Clatter', model: 'Kip', homeMap: 'lasVegas', persona: 'daredevil',
     personality: 'Turns every dare into a double',
     bio: 'Kip jumped a stack of wedding cakes outside Vow Wow Chapel. The bakers booked him for Saturday and the newlyweds still send postcards.',
     direction: 'Raspy young baritone with a laugh in the throat. Whoop on the miss and sound happily winded at wrap.',
@@ -93,7 +93,7 @@ export const drivers = [
     stats: { speed: 4, acceleration: 3, handling: 2 }
   },
   {
-    id: 'nori', name: 'Nori Pip', homeMap: 'tokyo', persona: 'performer',
+    id: 'nori', name: 'Nori Pip', model: 'Nori', homeMap: 'tokyo', persona: 'performer',
     personality: 'Narrates even the warmup lap',
     bio: 'Nori calls arcade finals near Akihabara Gate. On rainy nights she gives each wiper its own name and lets the back seat pick a winner.',
     direction: 'Clear high alto. Build speed like a finals commentator, punch the yell hard and drop to a friendly booth voice at close.',
@@ -108,7 +108,7 @@ export const drivers = [
     stats: { speed: 1, acceleration: 4, handling: 4 }
   },
   {
-    id: 'suzu', name: 'Suzu Fold', homeMap: 'tokyo', persona: 'observer',
+    id: 'suzu', name: 'Suzu Fold', model: 'Suzu', homeMap: 'tokyo', persona: 'observer',
     personality: 'Quietly competitive',
     bio: 'Suzu folds old meter slips into cranes outside the Ginza Clockhouse. Each one rides on the dash until a passenger spots a faster route.',
     direction: 'Soft low mezzo with even breath. Snap out a short sharp warning and let a private smile color the sign-off.',

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { box, merge, tint } from './geo.js';
 import { colorOf, KINDS } from './landmarkKinds.js';
+import { MORE } from './landmarkMore.js';
 import { hash } from './look.js';
 import { BULBS, PULSE, STEADY, SWEEP, Tubes, water } from './neon.js';
 import { Screens } from './tokyo.js';
@@ -290,6 +291,7 @@ const BUILD = {
     const thread = [[-9, 98, 5], [-6, 108, 3], [-2, 114, 1], [0, 116, 0], [3, 115, -2], [6, 108, -4]]; for (let i = 0; i <= 90; i++) { const a = 2.6 + i * 0.32, r = 3.7 + (i > 70 ? (i - 70) * 0.36 : 0); thread.push([Math.cos(a) * r, 101 - i * 0.94, Math.sin(a) * r]); } for (let i = 1; i < thread.length; i++) k.bar(thread[i - 1], thread[i], 0.5, P, 6);
     k.sign(k.name, 6.4, 20, 3.2, 13.5, { back: P, frame: '#fff8ea', mode: STEADY, t: 0.3 }); for (const [x, z, c] of [[-9, 9.6, '#f0a63a'], [9, 9.6, '#4ecdc4']]) k.cyl(2.2, 2.2, 4, x, 9, z, c, 16).cyl(2.7, 2.7, 0.5, x, 9, z, '#fff8ea', 16).cyl(2.7, 2.7, 0.5, x, 13, z, '#fff8ea', 16);
   },
+  ...MORE,
 };
 
 /** A clock face on side q of a tower. */

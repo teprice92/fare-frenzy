@@ -20,12 +20,25 @@ export function withLandmarks(destinations, half, table) {
   return out
 }
 
-/** One draw, two decisions. First where the fare waits, exactly as if there were no landmarks, so that pickups stay spread over the map
- * and a shift keeps its rhythm. Then where it goes: a landmark if the draw says so and that pickup has one within its class. */
-export function pickFare(choices, isLandmark, random) {
+/** Share of single fares that start at a landmark's own crossing: someone coming out of it. */
+export const doorShare = 0.12
+
+/** Pickups at the landmarks' crossings. They are extra: a map's own pickups stay as they are. */
+export const doorsOf = destinations => destinations.filter(d => d.landmark)
+  .map(d => ({ id: 'door-' + d.id.slice(4), name: d.name, landmark: d.landmark, x: d.x, y: d.y, z: d.z }))
+
+/** One draw, three decisions. First whether this rider comes out of a landmark, if any of `choices` starts at one. Then where the fare waits,
+ * exactly as if there were no landmarks, so that pickups stay spread over the map and a shift keeps its rhythm. Then where it goes: a landmark
+ * if the draw says so and that pickup has one within its class, and of those one that the fewest riders of this set are going to already.
+ * @param ends how many riders go where so far, by destination id */
+export function pickFare(choices, isLandmark, random, ends = new Map(), isDoor = () => false) {
   const n = random()
   if (!(n >= 0 && n < 1)) throw new Error('Expected random number in [0,1)')
-  const at = n * choices.length, first = choices[Math.floor(at)], t = at - Math.floor(at)
-  const same = choices.filter(c => c.pickupId === first.pickupId), head = same.filter(isLandmark)
-  return head.length && t < landmarkShare ? head[Math.floor(t / landmarkShare * head.length)] : first
+  const doors = choices.filter(isDoor), usual = choices.filter(c => !isDoor(c)), out = doors.length > 0 && (n < doorShare || !usual.length)
+  const u = out ? (n < doorShare ? n / doorShare : n) : doors.length ? (n - doorShare) / (1 - doorShare) : n, from = out ? doors : usual
+  const at = u * from.length, first = from[Math.floor(at)], t = at - Math.floor(at), to = c => c.stops[0].destinationId
+  const all = from.filter(c => c.pickupId === first.pickupId && isLandmark(c)), least = Math.min(...all.map(c => ends.get(to(c)) ?? 0)), head = all.filter(c => (ends.get(to(c)) ?? 0) === least)
+  const fare = head.length && t < landmarkShare ? head[Math.floor(t / landmarkShare * head.length)] : first
+  ends.set(to(fare), (ends.get(to(fare)) ?? 0) + 1)
+  return fare
 }

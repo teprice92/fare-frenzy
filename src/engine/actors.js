@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Cars } from './carView.js';
 import { merge, tint } from './geo.js';
+import { colorOf, isKind } from './landmarkKinds.js';
 import { hash, THEMES } from './look.js';
 import { loadModel } from './models.js';
 import { dollars } from './money.js';
 import { crowd } from './people.js';
+import { PlazaCrowd } from './plazaView.js';
 import { Riders } from './riders.js';
 import { clamp } from './util.js';
 
@@ -29,6 +31,7 @@ function plate(text, party, color) {
   for (let k = 0; k < (party > 1 ? party : 0); k++) { const px = x + w - 38 - k * 40; g.beginPath(); g.arc(px, 52, 15, 0, 7); g.fill(); g.beginPath(); g.roundRect(px - 16, 72, 32, 58, 14); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; plates.set(key, t); return t;
 }
+const HOOPS = 4, WHITE = new THREE.Color('#ffffff');
 const PLATE_REACH = 420, NEAR = 300, REACH = 480;                      // past the first only the beams show; people and rings stop at the second
 
 const BROLLY = ['#dfe9f5', '#7fd4ff', '#c59bff', '#ff9fd0', '#39435c', '#8fa4c8', '#f3f3ee'];
@@ -54,11 +57,12 @@ export class Actors {
       this.brollies = inst(umbrella(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#26304a' })); if (light) light.light(this.brollies.material, 14); sim.peds.list.forEach((p, i) => this.brollies.setColorAt(i, c.set(BROLLY[Math.floor(hash(`ped${i}`, 9) * BROLLY.length)])));
     }
     this.gem = null; loadModel('fare-marker').then((m) => { let g = null; m.traverse((o) => { if (o.isMesh) g ||= o; }); m.updateMatrixWorld(true); this.gem = g.geometry.clone().applyMatrix4(g.matrixWorld); this.gem.userData.shared = true; for (const { g: mark } of this.markers.values()) mark.gem.geometry = this.gem; }).catch((e) => console.warn(`[fare-frenzy] fare marker not loaded, using the plain one: ${e.message}`));
-    this.zone = this.makeZone(); this.group.add(this.zone);
+    this.plaza = new PlazaCrowd(sim, light); this.group.add(this.plaza.mesh); this.zone = this.makeZone(); this.group.add(this.zone);
   }
-  dispose() { this.riders.dispose(); for (const { who } of this.markers.values()) for (const p of who) p.dispose(); this.crowd.mesh.customDepthMaterial.dispose(); this.scene.remove(this.group); this.group.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose?.()); }); }
+  dispose() { this.riders.dispose(); this.plaza.dispose(); for (const { who } of this.markers.values()) for (const p of who) p.dispose(); this.crowd.mesh.customDepthMaterial.dispose(); this.scene.remove(this.group); this.group.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose?.()); }); }
 
-  corner(x, z) { const o = this.sim.city.X[0].width / 2 + 2, X = this.sim.city.X, px = x + (x >= X[X.length - 1].at - 1 ? -o : o), Z = this.sim.city.Z, pz = z + (z >= Z[Z.length - 1].at - 1 ? -o : o); return [px, this.sim.city.height(px, pz), pz]; }
+  /** Where people stand for a stop at (x, z): the sidewalk corner, or at a landmark the canopy before it. */
+  corner(x, z) { const p = this.sim.city.plazas.find((q) => q.door && Math.hypot(q.h.drop.x - x, q.h.drop.z - z) < 17); if (p) return [p.door.x, this.sim.city.height(p.door.x, p.door.z), p.door.z]; const hero = this.sim.city.heroes.find((q) => q.node.x === x && q.node.z === z); if (hero) { const e = this.sim.city.X[0].width / 2 + 2, hx = x + hero.sx * e, hz = z + hero.sz * e; return [hx, this.sim.city.height(hx, hz), hz]; } const o = this.sim.city.X[0].width / 2 + 2, X = this.sim.city.X, px = x + (x >= X[X.length - 1].at - 1 ? -o : o), Z = this.sim.city.Z, pz = z + (z >= Z[Z.length - 1].at - 1 ? -o : o); return [px, this.sim.city.height(px, pz), pz]; }
   marker(w) {
     const g = new THREE.Group(), r = w.tier.radius, col = w.tier.color;
     // One draw call for everything on the ground and the beam above it: strength is kept per corner.
@@ -72,9 +76,13 @@ export class Actors {
   makeZone() {
     const g = new THREE.Group(), col = this.guide;
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 5, 48, 1, true).translate(0, 2.5, 0), glow(col, 0.38)), disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), glow(col, 0.32)); disc.position.y = 0.1;
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 160, 12, 1, true).translate(0, 80, 0), glow(new THREE.Color(col).multiplyScalar(1.5), 0.5)); g.add(wall, disc, beam); g.wall = wall; g.visible = false; return g;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 160, 12, 1, true).translate(0, 80, 0), glow(new THREE.Color(col).multiplyScalar(1.5), 0.5)); g.add(wall, disc, beam); g.wall = wall; g.visible = false;
+    // At a landmark there is more to see from far off, in its own colour: hoops climbing the beam, and an arrow over the spot that grows with distance.
+    const mat = glow('#ffffff', 0.85), hoop = new THREE.TorusGeometry(1, 0.045, 5, 40).rotateX(Math.PI / 2); g.hoops = new THREE.InstancedMesh(hoop, mat, HOOPS); g.hoops.frustumCulled = false; g.pin = new THREE.Mesh(mergeGeometries([new THREE.ConeGeometry(1.5, 2, 4).rotateX(Math.PI).translate(0, 1, 0), new THREE.CylinderGeometry(0.62, 0.62, 1.7, 4).translate(0, 2.7, 0)]), new THREE.MeshBasicMaterial({ fog: false })); g.add(g.hoops, g.pin); return g;
   }
 
+  /** Paper in the air and a crowd that means it. @returns whether there was a landmark to do it at */
+  welcome(x, z, time) { return this.plaza.cheer(x, z, time); }
   /** Someone gets out. @param n how many got out before them at this stop */
   dropOff(rider, happy, n) { this.riders.dropOff(rider, happy, n); }
 
@@ -100,7 +108,12 @@ export class Actors {
       g.gem.rotation.y = time * 2; g.gem.position.y = 7.6 + Math.sin(time * 3) * 0.5; g.tag.scale.set(h * 3.2, h, 1); g.tag.position.y = 10.5;
     }
     const g = shift.fare?.goal; this.zone.visible = !!g;
-    if (g) { this.zone.position.set(g.x, this.sim.city.height(g.x, g.z), g.z); this.zone.scale.set(g.radius, 1, g.radius); this.zone.wall.material.opacity = 0.32 + Math.sin(time * 5) * 0.1; }
-    this.riders.update(dt, time);
+    if (g) { this.zone.position.set(g.x, this.sim.city.height(g.x, g.z), g.z); this.zone.scale.set(g.radius, 1, g.radius); this.zone.wall.material.opacity = 0.32 + Math.sin(time * 5) * 0.1;
+      const mark = isKind(g.landmark), { hoops, pin } = this.zone; hoops.visible = pin.visible = mark; if (mark) {
+        const d = Math.hypot(g.x - car.x, g.z - car.z), k = clamp(d / 42, 1.1, 7); if (this.toward !== g.landmark) { this.toward = g.landmark; hoops.material.color.set(colorOf(g.landmark)).lerp(WHITE, 0.25); pin.material.color.copy(hoops.material.color); }
+        for (let i = 0; i < HOOPS; i++) { const u = (time * 0.45 + i / HOOPS) % 1, r = 0.96 - u * 0.5; hoops.setMatrixAt(i, M.makeScale(r, 14 * (1 - u), r).setPosition(0, 1 + u * u * 46, 0)); } hoops.instanceMatrix.needsUpdate = true;
+        pin.scale.set(k / g.radius, k, k / g.radius); pin.position.y = 9 + k * 2.4 + Math.abs(Math.sin(time * 3.4)) * k * 0.7; pin.rotation.y = time * 1.6;
+      } }
+    this.plaza.update(dt, time); this.riders.update(dt, time);
   }
 }

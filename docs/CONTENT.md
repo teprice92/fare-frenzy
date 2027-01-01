@@ -2,7 +2,7 @@
 
 ## Unreal model lookup
 
-Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. `driver.model` optionally names a driver mesh (only `Pippa` so far). Drivers without one keep the built-in shape.
+Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. `driver.model` optionally names a driver mesh (all eight have one). A driver without one, or whose file fails to load, keeps the built-in shape.
 
 - Resolve the selected driver's `cab.model` against the twelve names in `cabModels`. Read `cab.livery` as art direction for the two existing decals. Keep the existing paint channels and roof sign. Use `cab.bodyStyle` for procedural fallback when a mesh is missing.
 - For each solo or group stop, find the rider by `stop.passengerId` in the active map's passengers. Look up `passengerModels[map.id][rider.persona]`. Kite Bay borrows models from all three regional sets. Use the existing rider look if the mesh is unavailable.
@@ -133,12 +133,16 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 
 `withLandmarks(destinations, grid.width / 2, table)` in src/content/landmarks.js turns destinations into landmarks. A table row is `address: [kind, x, z]`, where x and z (1 or -1) pick the corner of the crossing: 1 is east or south. It adds `landmark`, `corner` and `drop`. Corners outside the last street stand on the shore. Give each a block that no shortcut, feature or other landmark uses. Names are ours: no real venues.
 
-- Las Vegas kinds: needle, parisTower, fountainLake, pyramid, vegasWheel, castle, volcano, welcomeSign
-- Tokyo kinds: redTower, skySpire, scramble, temple, robot, bayWheel, station
-- Florence kinds: courthouse, waterTower, missionChurch, grainSilo, mineHeadframe, desertWindmill, cactusGate
-- Kite Bay kinds: lighthouse, pierWheel, marinaCrane, cliffArch, boardwalkArch, aquariumDome, sewingNeedle
+- Las Vegas kinds: needle, parisTower, fountainLake, pyramid, vegasWheel, castle, volcano, welcomeSign, sphereArena, guitarHotel, coasterCasino, gondolaCanal
+- Tokyo kinds: redTower, skySpire, scramble, temple, robot, bayWheel, station, castleKeep, fishMarket, animeTower, lanternGate, riverBridge
+- Florence kinds: courthouse, waterTower, missionChurch, grainSilo, mineHeadframe, desertWindmill, cactusGate, rodeoArena, railDepot, oldJail, operaHouse, cottonGin
+- Kite Bay kinds: lighthouse, pierWheel, marinaCrane, cliffArch, boardwalkArch, aquariumDome, sewingNeedle, boardwalkArcade, surfShacks, tidePools, fogHorn, sailMarina
 
-`landmarkShare` is how often a fare is sent to a landmark when its pickup has one within its class.
+`landmarkShare` is how often a fare is sent to a landmark when its pickup has one within its class. Of those, it goes to one that the fewest riders of the set are going to.
+
+Every landmark also has a door, a pickup at its own crossing: `doors` in the bundle, ids `door-<address>`. They come on top of `pickups`, are priced the same way, and a `pickupId` may name either. `doorShare` is how many single fares start at one. `reroute(fare, avoid, ends)` gives a waiting single fare another destination exactly as far away, or null; the engine calls it so that nobody asks to go back where the cab has just been.
+
+The forecourt (canopy, queue, flags, valet cars) needs no content. src/engine/plaza.js puts down whatever has room.
 
 `city.features` lists things to jump. Each has `kind`, `name` (the banner), and `block: [column, row]` or `blocks`, counted from the northwest. `dir` (n, s, e, w) is the way it is driven.
 

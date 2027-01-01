@@ -168,12 +168,12 @@ function crowdGeo() {
 const SWING = `
   attribute vec2 aux; attribute vec2 aWalk; attribute vec3 aSkin, aHair, aLegs, aKind;
   vec3 turn(vec3 p, float y, float a) { float c = cos(a), s = sin(a); p.y -= y; p.yz = mat2(c, s, -s, c) * p.yz; p.y += y; return p; }
-  /* aWalk: how far through a stride, and how far into a dive. aKind: 1 a cap or 2 long hair, 1 for long sleeves, 1 for a skirt; what someone doesn't wear is folded away inside them */
+  /* aWalk: how far through a stride, and how far into a dive, or -1 to stand still. aKind: 1 a cap or 2 long hair, 1 for long sleeves, 1 for a skirt; what someone doesn't wear is folded away inside them */
   vec3 stride(vec3 p, float lever) {
     if (aux.x > 4.5) return (aux.x > 6.5 ? aKind.z > .5 : abs(aKind.x - (aux.x - 4.)) < .5) ? p : vec3(0., aux.x > 6.5 ? 1. : 1.7, 0.) * lever;
-    if (aux.x < .5) return p; bool right = mod(aux.x, 2.) < .5; float f = aWalk.x + (right ? 3.14159 : 0.), s = sin(f), calm = 1. - aWalk.y;
+    if (aux.x < .5) return p; bool right = mod(aux.x, 2.) < .5; float f = aWalk.x + (right ? 3.14159 : 0.), s = sin(f), calm = 1. - abs(aWalk.y);
     if (aux.x < 2.5) { if (position.y < ${KNEE - 0.001}) p = turn(p, ${KNEE} * lever, max(0., cos(f)) * .8 * calm); return turn(p, ${HAUNCH} * lever, -s * .5 * calm); }
-    if (position.y < ${ELBOW - 0.001}) p = turn(p, ${ELBOW} * lever, -.4); return turn(p, ${SHOULDER} * lever, s * .45 * calm - aWalk.y * 2.8);
+    if (position.y < ${ELBOW - 0.001}) p = turn(p, ${ELBOW} * lever, -.4); return turn(p, ${SHOULDER} * lever, s * .45 * calm - max(aWalk.y, 0.) * 2.8);
   }`;
 export function crowd(count, light) {
   const strides = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWING}`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = stride(objectNormal, 0.);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = stride(transformed, 1.);').replace('#include <color_vertex>', 'vColor = color * (aux.y < .5 ? instanceColor : aux.y < 1.5 ? aSkin : aux.y < 2.5 ? aHair : aux.y < 3.5 ? aLegs : aux.y < 4.5 ? vec3(1.) : mix(aSkin, instanceColor, aKind.y));'); };

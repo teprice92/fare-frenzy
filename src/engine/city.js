@@ -1,4 +1,5 @@
 // The drivable world as pure data: ground height, solid boxes, ramps, kerbs and the road graph. No Three.js.
+import { planPlaza } from './plaza.js';
 import { layFeatures } from './features.js';
 import { isKind, KINDS, placed, siteOf } from './landmarkKinds.js';
 import { landmarkOf, themeOf, THEMES } from './look.js';
@@ -32,6 +33,7 @@ export class City {
     this.rail = this.theme === 'tokyo' ? this.layRail() : null;
     for (const r of def.ramps || []) this.roadRamp(r);
     for (let j = 0; j < this.Z.length - 1; j++) for (let i = 0; i < this.X.length - 1; i++) this.block(i, j);
+    this.plazas = this.heroes.map((h) => planPlaza(this, h)); for (const p of this.plazas) for (const { x, z, yaw } of p.cars) this.parked.push({ x, z, yaw });
   }
 
   // ---- ground ----

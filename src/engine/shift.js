@@ -23,7 +23,7 @@ export class Shift {
   constructor(content, random, { free = false, clock } = {}) {
     this.c = content; this.random = random; this.free = free; this.events = [];
     this.clock = free ? Infinity : clock || content.rules.startSeconds; this.total = 0; this.delivered = 0; this.lost = 0; this.taken = 0; this.bestCombo = 0;
-    this.fare = null; this.boarding = null; this.over = false; this.chain = { combo: 0, tipsCents: 0 }; this.slide = 0; this.fast = 0; this.crashWait = 0;
+    this.fare = null; this.boarding = null; this.over = false; this.been = []; this.chain = { combo: 0, tipsCents: 0 }; this.slide = 0; this.fast = 0; this.crashWait = 0;
     this.refill();
   }
   /** A fresh set of waiting fares. */
@@ -31,9 +31,18 @@ export class Shift {
     const { c } = this, by = (list, id) => list.find((o) => o.id === id);
     this.waiting = c.generateFares(this.random).map((quote) => {
       const stops = quote.stops.map((s) => ({ rider: by(c.passengers, s.passengerId), goal: goalOf(by(c.destinations, s.destinationId)) }));
-      return new Fare(quote, by(c.pickups, quote.pickupId), by(c.tiers, quote.tier), stops);
+      return new Fare(quote, by(c.pickups, quote.pickupId) ?? by(c.doors || [], quote.pickupId), by(c.tiers, quote.tier), stops);
     });
     this.full = this.waiting.length;
+  }
+  /** After a drop-off, while nobody sees the fares. Whoever waited at this very landmark's door has found another cab: a fare without a drive to it makes
+   *  shifts 15% longer (tools/sim-economy.mjs). And fares back to where the cab has just been go somewhere else as far away, for the same money and time. */
+  freshen() {
+    if (!this.c.reroute || !this.been.length) return; const here = this.c.destinations.find((d) => d.id === this.been[0]); this.waiting = this.waiting.filter((w) => w.x !== here.x || w.z !== here.z); const ends = new Map(); for (const w of this.waiting) for (const { goal } of w.stops) ends.set(goal.id, (ends.get(goal.id) ?? 0) + 1);
+    for (const w of this.waiting) {
+      const [stop] = w.stops; if (w.size > 1 || !this.been.includes(stop.goal.id)) continue; const id = this.c.reroute(w.quote, this.been, ends); if (!id) continue;
+      ends.set(id, (ends.get(id) ?? 0) + 1); stop.goal = goalOf(this.c.destinations.find((d) => d.id === id)); w.quote = { ...w.quote, stops: [{ ...w.quote.stops[0], destinationId: id }] };
+    }
   }
   say(who, key) { const line = who.lines?.[key]; if (line) this.events.push({ type: 'say', key, who, name: who.name, text: line.replace('{place}', this.fare?.goal.name ?? this.boarding?.fare.goal.name ?? '') }); }
 
@@ -97,5 +106,5 @@ export class Shift {
     this.events.push({ type: 'delivered', fare, ...r, tipsCents: tips, baseCents: fare.quote.baseCents, rider: fare.rider }); this.say(fare.rider, 'delivery'); this.clear();
   }
   /** The cab is empty again. Rings were hidden during the ride, so this is the moment to restock without anyone seeing it. */
-  clear() { this.fare = null; this.chain = { combo: 0, tipsCents: 0 }; if (this.waiting.length < this.full * RESTOCK) this.refill(); }
+  clear() { if (this.fare) this.been = [...this.fare.stops.slice(0, this.fare.leg + 1).map((s) => s.goal.id).reverse(), ...this.been].slice(0, 3); this.fare = null; this.chain = { combo: 0, tipsCents: 0 }; if (this.waiting.length < this.full * RESTOCK) this.refill(); this.freshen(); }
 }

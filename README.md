@@ -2,6 +2,8 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
+**Version 0.14.0**: twelve landmarks on every map, each with its own forecourt, flags and a crowd that cheers when you deliver someone; people who come out of them and want a cab; and a 3D model for each of the eight cabbies.
+
 **Version 0.13.0**: landmarks you can steer by and get fares to, seven or eight on each map; signed stunt ramps, rooftop runs, garage spirals and flyovers; and pits, canals and a pier to misjudge.
 
 **Version 0.12.0**: every pickup puts the time its trip needs on the shift clock, and drivers, riders and people on the street have proper bodies.

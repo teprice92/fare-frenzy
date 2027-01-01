@@ -4,6 +4,8 @@ import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
 import { featureView } from './featureView.js';
 import { Quads } from './geo.js';
 import { colorOf } from './landmarkKinds.js';
+import { loopOf } from './plaza.js';
+import { plazaView } from './plazaView.js';
 import { landmarkView } from './landmarkView.js';
 import { LightMap, neonDress, SMEAR, SPILL, tubesOf } from './neon.js';
 import { THEMES, visualOf } from './look.js';
@@ -45,7 +47,7 @@ export class CityView {
     this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
     this.street = new Street(city, v, this.light); this.group.add(this.street.group);
     if (this.desert && !this.dense) this.open();
-    this.heroes = landmarkView(city, { light: this.light, time: this.wave, haze: this.haze, still: this.still }); this.group.add(this.heroes.group, featureView(city, v, { light: this.light, time: this.wave }).group);
+    this.heroes = landmarkView(city, { light: this.light, time: this.wave, haze: this.haze, still: this.still }); this.group.add(this.heroes.group, plazaView(city, { light: this.light, time: this.wave, still: this.still }), featureView(city, v, { light: this.light, time: this.wave }).group);
     if (this.night) {
       const many = (geo, list, material = this.street.flat, shadow = true) => this.street.many(geo, list, material, shadow);
       this.dress = this.dense ? tokyoDress(city, v, this.light, this.wave, this.still, this.haze, many) : neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); this.light.mirror?.bake(true);
@@ -133,6 +135,10 @@ export class CityView {
     if (this.dense) this.scramble(q, h);
     // Where to stop at a landmark: a ring in its colour and a path to its door.
     for (const o of city.heroes) { const c = C(colorOf(o.kind)).lerp(C('#ffffff'), 0.15).multiplyScalar(this.night ? 0.8 : 1), N = 28, p = (k, r) => h(o.drop.x + Math.cos((k / N) * Math.PI * 2) * r, o.drop.z + Math.sin((k / N) * Math.PI * 2) * r, 0.05); for (let k = 0; k < N; k++) { q.add(p(k, 8), p(k, 9.2), p(k + 1, 9.2), p(k + 1, 8), c, PAINT); if (k % 2) q.add(p(k, 5.4), p(k, 6.2), p(k + 1, 6.2), p(k + 1, 5.4), c, PAINT); } this.light?.add(o.drop.x, o.drop.z, 20, C(colorOf(o.kind)), 0.9); }
+    // The slip loop round it, with chevrons that lead in and out.
+    for (const o of city.plazas) { const pts = loopOf(city, o), c = this.desert && !this.night ? C('#8d7a6c') : COL.lot, up = (p, y) => h(p.x, p.z, y), mix = (p, u) => ({ x: p[0].x + (p[1].x - p[0].x) * u, z: p[0].z + (p[1].z - p[0].z) * u }), turnIn = o.h.sx * o.h.sz > 0;
+      for (let i = 1; i < pts.length; i++) { const a = pts[turnIn ? i : i - 1], b = pts[turnIn ? i - 1 : i]; if (!a || !b) continue; q.add(up(a[0], 0.04), up(a[1], 0.04), up(b[1], 0.04), up(b[0], 0.04), c, PAINT); for (const [u, v] of [[0, 0.05], [0.95, 1]]) q.add(up(mix(a, u), 0.055), up(mix(a, v), 0.055), up(mix(b, v), 0.055), up(mix(b, u), 0.055), COL.line, PAINT);
+        if (i % 3 === 1) for (const [u, v] of [[0.25, 0.5], [0.75, 0.5]]) { const p = (w, t) => { const m = mix(a, w), n = mix(b, w); return { x: m.x + (n.x - m.x) * t, z: m.z + (n.z - m.z) * t }; }, k = u < v ? [p(u, 0), p(v, 0.6), p(v, 1), p(u, 0.4)] : [p(v, 0.6), p(u, 0), p(u, 0.4), p(v, 1)]; q.add(...k.map((e) => up(e, 0.06)), C(colorOf(o.h.kind)).lerp(C('#ffffff'), 0.3), PAINT); } } }
     // Shortcut lanes: worn dirt between chevrons, so they read as drivable.
     for (const s of city.shortcuts) {
       const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len, w = s.width / 2;

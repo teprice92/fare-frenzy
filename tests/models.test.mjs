@@ -74,7 +74,7 @@ test('a body built with its arms out hangs them, waves and sits like everyone el
 test('riders in models sit under the roof, whenever the model arrives', async () => {
   const { Cabin } = await import('../src/engine/cabin.js'), { Person } = await import('../src/engine/people.js'), { cabbie } = await import('../src/engine/roster.js'), body = () => new THREE.Group(), base = { windows: [1, 1.5], open: false }
   const model = new PersonModel(make(J), { height: 2.1, hip: 0.95, ends: { handL: [0.7, 1.4, 0], handR: [-0.7, 1.4, 0], footL: [0.13, 0.1, 0], footR: [-0.13, 0.1, 0] } }), top = (p) => p.group.position.y + 2.1 * p.group.scale.x
-  const seated = (cab, late) => { const cabin = new Cabin(cabbie(drivers[1])), p = new Person({ id: 'x', name: 'X' }); cabin.attach({ ...base, body: body(), ...cab }); if (!late) p.wear(model); cabin.board(p); if (late) p.wear(model); cabin.update(0, { steer: 0, slip: 0, forward: 0, grounded: true }, 0); return p }
+  const seated = (cab, late) => { const cabin = new Cabin({ ...cabbie(drivers[1]), model: undefined }), p = new Person({ id: 'x', name: 'X' }); cabin.attach({ ...base, body: body(), ...cab }); if (!late) p.wear(model); cabin.board(p); if (late) p.wear(model); cabin.update(0, { steer: 0, slip: 0, forward: 0, grounded: true }, 0); return p }
   for (const late of [false, true]) {
     const low = seated({ room: 1.0 }, late), free = seated({}, late); assert.ok(Number.isFinite(low.group.position.y), 'a place in the world'); near(top(low), 1.0, 1e-6, 'top of the head at the roof'); assert.ok(top(free) > 1.1, 'no limit, no sinking')
     assert.ok(top(seated({ room: 1.0, seats: [[0, 0.47, -1, true]] }, late)) > 1.1, 'nothing over the truck bed')
@@ -104,11 +104,19 @@ test('only what is listed is asked for; the rest falls back quietly', async () =
 })
 
 test('a driver with a model of their own wears it at the wheel; without it, or if it breaks, the built-in shape drives', async () => {
-  const { Cabin } = await import('../src/engine/cabin.js'), { cabbie } = await import('../src/engine/roster.js'), real = globalThis.fetch, warn = console.warn; assert.deepEqual(drivers.filter((d) => d.model).map((d) => d.id), ['pippa']); assert.equal(slotOf('driver', 'Pippa'), 'driver-pippa')
-  const still = { steer: 0, slip: 0, forward: 0, grounded: true }, cabin = new Cabin(cabbie(drivers[1])); cabin.attach({ windows: [1, 1.5], open: false, room: 1.0, body: new THREE.Group() }); assert.ok(!cabin.driver.model); cabin.update(0, still, 0)
+  const { Cabin } = await import('../src/engine/cabin.js'), { cabbie } = await import('../src/engine/roster.js'), real = globalThis.fetch, warn = console.warn; assert.ok(drivers.every((d) => d.model.toLowerCase() === d.id)); assert.equal(slotOf('driver', 'Pippa'), 'driver-pippa')
+  const still = { steer: 0, slip: 0, forward: 0, grounded: true }, cabin = new Cabin({ ...cabbie(drivers[1]), model: undefined }); cabin.attach({ windows: [1, 1.5], open: false, room: 1.0, body: new THREE.Group() }); assert.ok(!cabin.driver.model); cabin.update(0, still, 0)
   const row = { height: 2.1, hip: 0.95, ends: { handL: [0.7, 1.4, 0], handR: [-0.7, 1.4, 0], footL: [0.13, 0.1, 0], footR: [-0.13, 0.1, 0] } }, d = cabin.driver; d.wear(new PersonModel(make(J), row)); cabin.update(0, still, 0); near(d.group.position.y + 2.1 * d.group.scale.x, 1.0, 1e-6, 'under the roof once the model is in'); assert.ok(d.pose.kneeL < 0.2, 'legs stretched out')
   console.warn = () => {}; globalThis.fetch = async () => ({ ok: false, status: 404 })
   try { cabin.hire(cabbie(drivers[0])); await loadPerson('driver-pippa'); await null; assert.ok(!cabin.driver.model); cabin.update(0, still, 0); assert.ok(Number.isFinite(cabin.driver.group.position.y)) } finally { globalThis.fetch = real; console.warn = warn }
+})
+
+test('every cabbie has a skeleton that faces the way they do: arms out to the sides, feet under the hips, one size', () => {
+  const { models } = JSON.parse(readFileSync(join(root, 'assets/models/index.json'), 'utf8'))
+  for (const d of drivers) {
+    const m = models[slotOf('driver', d.model)]; assert.ok(m, d.id); assert.ok(m.height > 1.9 && m.height < 2.1, `${d.id} ${m.height}`); assert.ok(Math.abs(m.hip - 0.92) < 0.03, d.id)
+    const { handL, handR, footL, footR } = m.ends; for (const [l, r, least] of [[handL, handR, 0.4], [footL, footR, 0.1]]) { assert.ok(l[0] > least && r[0] < -least, `${d.id}: rigged sideways`); assert.ok(Math.abs(l[0] + r[0]) < 0.1 && Math.abs(l[2]) < 0.15 && Math.abs(r[2]) < 0.15, `${d.id}: lopsided`) }
+  }
 })
 
 test('the maps carry their riders\' models, and content without any still loads', async () => {

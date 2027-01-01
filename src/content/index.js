@@ -3,7 +3,7 @@ export * from './models.js'
 import { drivers, driverStatBounds } from './drivers.js'
 export * from './drivers.js'
 import { districts } from './polish.js'
-import { pickFare } from './landmarks.js'
+import { pickFare, doorsOf } from './landmarks.js'
 export { landmarkShare } from './landmarks.js'
 export { titleTheme, stingers, drivingSounds } from './polish.js'
 import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
@@ -127,6 +127,7 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
 }
 
 function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...districts[id]?.traffic }) {
+  const doors = doorsOf(city.destinations), isDoor = f => f.pickupId.startsWith('door-')
   function routeMeters(from, stops) {
     let meters = 0
     for (const stop of stops) {
@@ -140,7 +141,7 @@ function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...
 
   function validateFare(fare) {
     const { pickupId, stops } = fare
-    const from = city.pickups.find(p => p.id === pickupId)
+    const from = city.pickups.find(p => p.id === pickupId) ?? doors.find(p => p.id === pickupId)
     check(from && Array.isArray(stops) && stops.length >= 1 && stops.length <= 4, 'Invalid pickup or party')
     unique(stops, s => s.passengerId)
     unique(stops, s => s.destinationId)
@@ -179,27 +180,39 @@ function mapBundle(id, city, passengers, groups, traffic = { ...baseTraffic, ...
   function generateFares(random = Math.random, { groups: includeGroups = true } = {}) {
     validateContent(city, passengers, traffic)
     const marks = new Set(city.destinations.filter(d => d.landmark).map(d => d.id))
-    const available = [...city.pickups]
+    const available = [...city.pickups], open = [...doors], ends = new Map()
     const parties = includeGroups ? reserveGroups(available) : new Map()
     return passengers.map(p => {
       if (parties.has(p.id)) return parties.get(p.id)
       const choices = []
-      for (const a of available) for (const b of city.destinations) {
+      for (const a of [...available, ...open]) for (const b of city.destinations) {
+        if (a.x === b.x && a.z === b.z) continue
         const price = quote(roadDistance(a,b))
         if (price.tier === p.tier) choices.push({ pickupId: a.id,
           stops: [{ passengerId: p.id, destinationId: b.id }], ...price })
       }
-      const fare = pickFare(choices, f => marks.has(f.stops[0].destinationId), random)
+      const fare = pickFare(choices, f => marks.has(f.stops[0].destinationId), random, ends, isDoor)
       validateFare(fare)
-      available.splice(available.findIndex(a => a.id === fare.pickupId), 1)
+      const from = isDoor(fare) ? open : available
+      from.splice(from.findIndex(a => a.id === fare.pickupId), 1)
       return fare
     })
   }
 
+  /** Somewhere else for a waiting single fare to go, exactly as far, so its price and its time stay as they are: a landmark if there is one, and
+   * the one that fewest are going to. Null if every place that far is in `avoid`. Keeps a cabbie from being sent straight back. */
+  function reroute(fare, avoid = [], ends = new Map()) {
+    if (fare.stops.length > 1) return null
+    const from = city.pickups.find(p => p.id === fare.pickupId) ?? doors.find(p => p.id === fare.pickupId)
+    const rank = d => (d.landmark ? 0 : 100) + (ends.get(d.id) ?? 0)
+    return city.destinations.filter(d => !avoid.includes(d.id) && roadDistance(from, d) === fare.meters)
+      .reduce((best, d) => !best || rank(d) < rank(best) ? d : best, null)?.id ?? null
+  }
+
   return {
-    id, city, grid: city.grid, destinations: city.destinations, pickups: city.pickups,
+    id, city, grid: city.grid, destinations: city.destinations, pickups: city.pickups, doors,
     passengers, groups, traffic, tiers, rules, roadDistance, quote, grant, stunt, settle, license,
-    validateContent: validateMap, validateFare, generateFares
+    validateContent: validateMap, validateFare, generateFares, reroute
   }
 }
 
