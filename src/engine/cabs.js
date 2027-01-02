@@ -4,6 +4,8 @@ import { bodyOf, builtCab, extras, roofSign, scrap } from './bodies.js';
 import { box, merge, tint } from './geo.js';
 import { roundel } from './livery.js';
 import { loadModel, modelRow, slotOf } from './models.js';
+import { flagPaint } from './pride.js';
+import { camoPaint, readout } from './stealth.js';
 
 /** What `?cab=` takes: a listed model by its name (`yellow`, and `kei` and so on once delivered), or the greybox. */
 export const cabNamed = (name) => (!name ? null : name === 'greybox' ? { id: name } : { id: name, slot: slotOf('cab', name) });
@@ -67,20 +69,22 @@ function between(geo, toCab, [low, high]) {
 }
 /** Lets a cab be resprayed without a second texture. A texel is read as the body colour mixed towards grey, times brightness, so highlights, seams
  *  and the edges of the checks stay as they were. Greys, glass and lamps of another hue don't change. Also opens the windows of a cab that has them.
- *  @param paint the model's own body colour, the one a paint replaces; without it the cab keeps what it came in */
-function sprayable(cab, paint) {
+ *  @param paint the model's own body colour, the one a paint replaces; without it the cab keeps what it came in
+ *  @param wear a pattern to wear over the paint: from the model's own paint to what flagPaint (pride.js) or camoPaint (stealth.js) returns */
+function sprayable(cab, paint, wear = null) {
   cab.group.updateMatrixWorld(true); const home = cab.body.matrixWorld.clone().invert(), shell = new Set(); if (cab.glass) cab.shell.traverse((o) => { if (o.isMesh) shell.add(o); });
-  const from = new THREE.Color(paint || '#ffffff'), low = Math.min(from.r, from.g, from.b), high = Math.max(from.r, from.g, from.b), hue = new THREE.Vector3(from.r - low, from.g - low, from.b - low), rich = hue.length() / high, shift = { value: new THREE.Color(0, 0, 0) }, mine = new Map();
+  const from = new THREE.Color(paint || '#ffffff'), low = Math.min(from.r, from.g, from.b), high = Math.max(from.r, from.g, from.b), hue = new THREE.Vector3(from.r - low, from.g - low, from.b - low), rich = hue.length() / high, shift = { value: new THREE.Color(0, 0, 0) }, mine = new Map(), worn = wear && paint ? wear(from) : null;
   cab.group.traverse((o) => {
     if (!o.isMesh) return;
     const cut = shell.has(o), key = cut ? o : o.material;
     if (!mine.has(key)) {
-      const m = o.material.clone(), at = home.clone().multiply(o.matrixWorld); mine.set(key, m); m.customProgramCacheKey = () => `cab-spray ${cut && cab.glass} ${!!paint}`;
+      const m = o.material.clone(), at = home.clone().multiply(o.matrixWorld); mine.set(key, m); if (worn?.matte) { m.roughness = 1; m.envMapIntensity = 0.2; } m.customProgramCacheKey = () => `cab-spray ${cut && cab.glass} ${!!paint} ${worn?.key}`;
       m.onBeforeCompile = (s) => {
         if (cut) windowed(s, at, cab.glass, 'if (pane) discard;'); if (!paint) return;
+        if (worn) { if (!cut) { s.uniforms.uCab = { value: at }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uCab; varying vec3 vCab, vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCab = (uCab * vec4(position, 1.)).xyz; vUp = normalize(mat3(uCab) * normal);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCab, vUp;'); } Object.assign(s.uniforms, worn.uniforms); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${worn.declare}`); }
         s.uniforms.spray = shift; s.uniforms.coat = { value: new THREE.Vector4(...hue.clone().normalize(), rich) }; s.uniforms.bright = { value: high }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 spray; uniform vec4 coat; uniform float bright;').replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 c = diffuseColor.rgb; float top = max(max(c.r, max(c.g, c.b)), 1e-4); vec3 d = c - min(c.r, min(c.g, c.b)); float n = length(d) + 1e-5;
-  diffuseColor.rgb = max(vec3(0.), c + spray * (top / bright) * clamp(n / top / coat.w, 0., 1.) * smoothstep(.93, .975, dot(d / n, coat.xyz))); }`);
+{ vec3 c = diffuseColor.rgb; float top = max(max(c.r, max(c.g, c.b)), 1e-4); vec3 d = c - min(c.r, min(c.g, c.b)); float n = length(d) + 1e-5; ${worn ? worn.pick : 'vec3 tone = spray;'}
+  ${worn?.lay || 'diffuseColor.rgb = max(vec3(0.), c + tone * (top / bright) * clamp(n / top / coat.w, 0., 1.) * smoothstep(.93, .975, dot(d / n, coat.xyz)));'} }`);
       };
     }
     o.material = mine.get(key);
@@ -99,8 +103,9 @@ function sprayable(cab, paint) {
 }
 const greybox = () => sprayable(greyboxCab(), GREY);
 /** A listed model, fitted by its row in assets/models/index.json. */
-async function modelCab(slot, row) {
-  const cab = sprayable(await glbCab({ url: slot, front: row.front, length: row.length, wheels: 'own', windows: row.windows, open: row.open, floor: row.floor }), row.paint);
+async function modelCab(slot, row, { stripes, camo } = {}) {
+  const wear = stripes ? (from) => flagPaint(stripes, { from, half: (row.width || 1.88) / 2, low: 0.42, high: (row.belt || 1) - 0.06 }) : camo ? (from) => camoPaint(camo, from) : null;
+  const cab = sprayable(await glbCab({ url: slot, front: row.front, length: row.length, wheels: 'own', windows: row.windows, open: row.open, floor: row.floor }), row.paint, wear);
   cab.open = !!row.open; cab.seat = row.seat ?? (row.open ? 0 : Math.max(-0.2, Math.min(0, row.sign[0] - 1.37)));   // everyone sits lower under a low roof
   cab.back = row.back || 0; cab.dash = row.dash;
   if (row.seats) cab.seats = row.seats.map(([x, y, z, out]) => [x, y - cab.seat, z + (row.back || 0), out]);   // one bench only: where everyone goes instead, and whether that is outside
@@ -116,7 +121,8 @@ export async function makeCab(def) {
 /** Puts a driver's sign, party piece and door decal on a model. The decal is a copy of the door's own triangles, so it follows the panel. */
 function dress(cab, design, { sign: [top, z, deep], door: [dz, dy, size], piece, width = 1.88 }) {
   const extra = new THREE.Group(), p = [], uv = [], [A, B, C, N] = Array.from({ length: 4 }, () => new THREE.Vector3());
-  extra.add(roofSign(design, top, z, 0.9, deep)); const more = piece && extras(design, { ...bodyOf(design.bodyStyle), top, W: width / 2, L: -cab.tail * 2 }); if (more) extra.add(more);
+  extra.add(roofSign(design, top, design.camo ? z + 0.09 : z, 0.9, deep)); const more = piece && extras(design, { ...bodyOf(design.bodyStyle), top, W: width / 2, L: -cab.tail * 2 }); if (more) extra.add(more);
+  if (design.camo && design.tagline && cab.lamps) { const { tail: [x, y, r = 0.2] } = cab.lamps, w = Math.min(1.3, (x - r) * 2), m = readout(design, w, w * 0.17); m.position.set(0, y, cab.tail - 0.012); extra.add(m); }       // between the tail lamps
   cab.shell.traverse((o) => {
     if (!o.isMesh || o.renderOrder) return; const at = cab.at.clone().multiply(o.matrixWorld), g = o.geometry, ix = g.index, v = g.attributes.position, side = width * 0.32;
     for (let i = 0; i < ix.count; i += 3) {
@@ -134,5 +140,5 @@ export const cabFor = (driver) => ({ id: `driver-${driver.id}`, driver });
  *  Until then, or if it won't load, the body made in code from the same `cab` (bodies.js). */
 export async function driverCab({ id, cab: design }) {
   const slot = slotOf('cab', design.model), row = await modelRow(slot); if (!row) return builtCab(design);
-  try { return dress(await modelCab(slot, row), design, row); } catch (e) { console.warn(`[fare-frenzy] ${id}'s ${slot} could not be used, building the cab instead: ${e.message}`); return builtCab(design); }
+  try { return dress(await modelCab(slot, row, design), design, row); } catch (e) { console.warn(`[fare-frenzy] ${id}'s ${slot} could not be used, building the cab instead: ${e.message}`); return builtCab(design); }
 }

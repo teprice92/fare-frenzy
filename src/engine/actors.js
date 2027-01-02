@@ -1,6 +1,7 @@
 // Draws everything that moves except the player's cab: traffic, people, waiting fares, the drop-off zone.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CableView } from './cableView.js';
 import { Cars } from './carView.js';
 import { merge, tint } from './geo.js';
 import { colorOf, isKind } from './landmarkKinds.js';
@@ -50,7 +51,7 @@ export class Actors {
   /** @param guide the map's arrow colour: arrow, card and drop-off zone share it  @param light the LightMap of a night map  @param cabin the inside of the cab, where riders go */
   constructor(scene, sim, guide = '#25e07a', light = null, cabin = null) {
     this.scene = scene; this.sim = sim; this.guide = guide; this.group = new THREE.Group(); scene.add(this.group); this.markers = new Map(); this.live = new Set();
-    this.cars = new Cars(this.group, sim, light, REACH); this.riders = new Riders(this.group, sim, cabin, (x, z) => this.corner(x, z));
+    this.cars = new Cars(this.group, sim, light, REACH); this.cables = sim.cables ? new CableView(this.group, sim.cables) : null; this.riders = new Riders(this.group, sim, cabin, (x, z) => this.corner(x, z));
     const c = new THREE.Color(), n = sim.peds.list.length, inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, n)); o.castShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
     this.crowd = crowd(n, light); this.group.add(this.crowd.mesh); sim.peds.list.forEach((p, i) => { this.crowd.mesh.setColorAt(i, c.set(p.shirt)); [SKIN, HAIR, LEG].forEach((l, k) => c.set(l[Math.floor(hash(`ped${i}`, k + 1) * l.length)]).toArray(this.crowd.tones[k].array, i * 3)); const r = (k) => hash(`ped${i}`, k); this.crowd.kind.setXYZ(i, r(4) < 0.28 ? 1 : r(4) < 0.6 ? 2 : 0, r(5) < 0.55 ? 1 : 0, r(6) < 0.25 ? 1 : 0); });
     if (THEMES[sim.city.theme].rain) {                      // umbrellas, for most of them
@@ -87,7 +88,7 @@ export class Actors {
   dropOff(rider, happy, n) { this.riders.dropOff(rider, happy, n); }
 
   update(a, dt, time, cam) {
-    const { peds, shift, car } = this.sim, { crowd: folk, live, brollies } = this; this.cars.update(a, dt, time, cam);
+    const { peds, shift, car } = this.sim, { crowd: folk, live, brollies } = this; this.cars.update(a, dt, time, cam); this.cables?.update(a, time);
     for (let i = 0; i < peds.list.length; i++) {
       const p = peds.list[i]; if (p.state === 'gone') { folk.mesh.setMatrixAt(i, HIDE); brollies?.setMatrixAt(i, HIDE); continue; }
       const dive = p.state === 'dive' ? Math.min(1, p.t / 0.25) * (p.t > 1.15 ? Math.max(0, 1 - (p.t - 1.15) / 0.35) : 1) : 0, hop = p.state === 'dive' ? Math.max(0, Math.sin(Math.min(1, p.t / 0.55) * Math.PI)) * 0.8 : Math.abs(Math.cos(time * 7 + i)) * 0.04;

@@ -1,5 +1,6 @@
 // Draws the city from city.js: streets, blocks, buildings, ramps, water and sky. Colours come from content `city.visual` (look.js).
 import * as THREE from 'three';
+import { bayView } from './bayView.js';
 import { landmarks, mesas, outskirts, roofs, wires } from './desert.js';
 import { featureView } from './featureView.js';
 import { Quads } from './geo.js';
@@ -36,18 +37,19 @@ const FLOORS = `
 
 export class CityView {
   constructor(city) {
-    this.city = city; this.group = new THREE.Group(); this.desert = city.theme !== 'coast'; this.night = !!THEMES[city.theme].night; this.wet = !!THEMES[city.theme].rain; this.dense = city.theme === 'tokyo'; this.wave = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const v = this.visual = visualOf(city.def);
-    this.sky = { value: C(v.sky) }; this.haze = { value: C(v.fog) }; this.sunDir = { value: new THREE.Vector3(95, 150, 70).normalize() };
+    this.city = city; this.group = new THREE.Group(); this.desert = !city.sea; this.night = !!THEMES[city.theme].night; this.wet = !!THEMES[city.theme].rain; this.dense = city.theme === 'tokyo'; this.wave = { value: 0 }; this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const v = this.visual = visualOf(city.def);
+    this.sky = { value: C(v.sky) }; this.haze = { value: C(v.fog) }; this.sunDir = { value: new THREE.Vector3(...(THEMES[city.theme].glow || [95, 150, 70])).normalize() };
     const road = C(v.road), walk = C(v.sidewalk);
     this.col = { road, cross: road.clone().multiplyScalar(1.07), walk, kerb: mixed(v.sidewalk, '#ffffff', 0.35), fill: walk.clone().multiplyScalar(0.8), park: C('#7fae5c'), plaza: mixed(v.sidewalk, '#f0c890', 0.4), lot: road.clone().multiplyScalar(1.25), shore: C('#ecd59c'), line: C('#f1ecdd'), yellow: C('#ffc021'), cut: mixed(v.road, '#a07850', 0.45), cliff: C('#a08a70') };
     if (this.desert) { const sand = mixed(v.sidewalk, '#c07f4c', 0.42), dirt = sand.clone().multiplyScalar(0.86); Object.assign(this.col, { sand, shore: sand, park: sand, fill: dirt, homes: sand.clone().multiplyScalar(0.94), farm: mixed(v.sidewalk, '#7d5233', 0.7) }); }
     if (this.night) { this.sunDir.value.set(0.36, 0.27, 0.9).normalize(); this.light = new LightMap(city.bounds); if (this.wet) this.light.mirror = new LightMap(city.bounds); const sand = mixed(v.sidewalk, '#6b5a6e', 0.5); Object.assign(this.col, { sand, shore: sand, park: sand, fill: walk.clone().multiplyScalar(0.7), homes: sand.clone().multiplyScalar(0.85), plaza: walk, resort: walk.clone().multiplyScalar(0.9), garden: mixed(v.sidewalk, '#3f6b58', 0.5), motel: road.clone().multiplyScalar(2.6), lot: road.clone().multiplyScalar(2.6), road: road.clone().multiplyScalar(2.2), cross: road.clone().multiplyScalar(2.35), line: C('#d9d6e6'), yellow: C('#e0a530') }); }
     if (this.dense) { const lane = road.clone().multiplyScalar(1.7), earth = mixed(v.sidewalk, '#2c5044', 0.6); Object.assign(this.col, { road: road.clone().multiplyScalar(1.45), cross: road.clone().multiplyScalar(1.55), lot: lane, fill: lane, garden: earth, shore: walk, kerb: mixed(v.sidewalk, '#ffffff', 0.25), line: C('#cfd9ea') }); }
     Object.assign(this.col, { hero: this.dense ? walk : this.night ? this.col.resort : this.desert ? mixed(v.sidewalk, '#c07f4c', 0.2) : this.col.plaza, works: this.night ? this.col.lot : this.desert ? this.col.sand : mixed(v.sidewalk, '#a8835c', 0.5) });
-    this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
+    this.col.rows = mixed(v.sidewalk, '#6f9a52', 0.72); this.ground(); this.markings(); this.buildings(); this.rampMeshes(); this.surround();
     this.street = new Street(city, v, this.light); this.group.add(this.street.group);
     if (this.desert && !this.dense) this.open();
     this.heroes = landmarkView(city, { light: this.light, time: this.wave, haze: this.haze, still: this.still }); this.group.add(this.heroes.group, plazaView(city, { light: this.light, time: this.wave, still: this.still }), featureView(city, v, { light: this.light, time: this.wave }).group);
+    if (city.theme === 'bay') this.group.add(bayView(city, v, { time: this.wave, haze: this.haze, ground: (o) => this.groundMaterial(o) }));
     if (this.night) {
       const many = (geo, list, material = this.street.flat, shadow = true) => this.street.many(geo, list, material, shadow);
       this.dress = this.dense ? tokyoDress(city, v, this.light, this.wave, this.still, this.haze, many) : neonDress(city, v, this.light, this.wave, this.still); this.group.add(this.dress.group); this.light.bake(); this.light.mirror?.bake(true);
@@ -100,7 +102,7 @@ export class CityView {
       const [x0, kx, i] = X[a], [z0, kz, j] = Z[b], x1 = X[a + 1][0], z1 = Z[b + 1][0], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (city.pits.some((p) => mx > p.x0 && mx < p.x1 && mz > p.z0 && mz < p.z1)) continue;
       const kind = kinds.get(`${i},${j}`);
       const col = kx === 'shore' || kz === 'shore' ? COL.shore : kx === 'road' && kz === 'road' ? COL.cross : kx === 'road' || kz === 'road' ? COL.road : kx === 'kerb' || kz === 'kerb' ? COL.kerb : kx === 'walk' || kz === 'walk' ? COL.walk : COL[kind] || COL.fill;
-      const surface = this.dense && col === COL.garden ? GRASS : col === COL.shore ? (this.dense ? FILL : this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park ? GRASS : FILL;
+      const surface = this.dense && col === COL.garden ? GRASS : col === COL.shore ? (this.dense ? FILL : this.desert ? SAND : 0) : col === COL.cross || col === COL.road || col === COL.lot || col === COL.motel ? ROAD : col === COL.kerb ? KERB : col === COL.walk ? WALK : col === COL.farm ? FIELD : this.night && (kind === 'garden' || kind === 'homes') ? GRASS : this.desert && !(this.night && col !== COL.sand) ? SAND : col === COL.park || col === COL.rows ? GRASS : FILL;
       const v = (x, z) => [x, city.height(x, z), z];
       q.add(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0), col, surface);
     }
@@ -145,6 +147,13 @@ export class CityView {
       const at = (t, o, up) => h(s.from.x + ux * t - uz * o, s.from.z + uz * t + ux * o, up);
       for (let t = 24; t < len - 24; t += 5) for (let o = -w; o < w; o += w / 2) q.add(at(t, o, 0.06), at(t, o + w / 2, 0.06), at(t + 5, o + w / 2, 0.06), at(t + 5, o, 0.06), COL.cut, ROAD);
       for (let t = 30; t < len - 30; t += 18) for (const d of [-1, 1]) q.add(at(t, 0, 0.14), at(t + 1.6, 0, 0.14), at(t - 1.4, d * 3, 0.14), at(t - 3, d * 3, 0.14), COL.yellow);
+    }
+    // Avenues: asphalt straight across the blocks, between kerbs of its own. On the crossing streets only the asphalt goes on.
+    for (const a of city.avenues) for (let n = 1, far = 0; n < a.points.length; n++) {
+      const s = a.points[n - 1], e = a.points[n], len = Math.hypot(e.x - s.x, e.z - s.z), ux = (e.x - s.x) / len, uz = (e.z - s.z) / len, w = a.width / 2, N = Math.max(1, Math.round(len / 4)), d = len / N, at = (t, o, up) => h(s.x + ux * t - uz * o, s.z + uz * t + ux * o, up), street = (t) => { const x = s.x + ux * t, z = s.z + uz * t; return city.X.some((r) => Math.abs(x - r.at) < half + 3) || city.Z.some((r) => Math.abs(z - r.at) < half + 3); };
+      for (let k = 0; k < N; k++) { const t = k * d, u = t + d, bare = street(t) || street(u), put = (o0, o1, c, up, kind) => q.add(at(t, o0, up), at(t, o1, up), at(u, o1, up), at(u, o0, up), c, kind), m = Math.floor((far + t) / 4); for (let o = -w; o < w - 0.01; o += w / 4) put(o, o + w / 4, COL.road, 0.06, ROAD);
+        if (bare) continue; for (const i of [-1, 1]) { put(i * w, i * (w + 0.5), COL.kerb, 0.09, KERB); put(i * (w + 0.5), i * (w + 3), COL.walk, 0.07, WALK); put(i * (w - 0.9) - 0.08, i * (w - 0.9) + 0.08, COL.line, 0.075, PAINT); if (m % 3 === 0) put(i * (w / 2) - 0.1, i * (w / 2) + 0.1, COL.line, 0.075, PAINT); } if (!city.tracks.length || a.points.length > 2) for (const o of [-0.28, 0.28]) put(o - 0.1, o + 0.1, COL.yellow, 0.075, PAINT); }
+      far += len;
     }
     const m = q.mesh(this.groundMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; this.group.add(m);
   }
@@ -227,6 +236,7 @@ export class CityView {
   rampMeshes() {
     const q = new Quads(), a = C('#ff7a1a'), b = C('#ffe9d2'), side = C('#c9551a'), { city } = this;
     for (const r of city.ramps) {
+      if (r.plain) continue;                              // a piece of road: bayView.js draws it
       const L = r.dx ? r.x1 - r.x0 : r.z1 - r.z0, W = r.dx ? r.z1 - r.z0 : r.x1 - r.x0, n = Math.max(3, Math.round(L / 3));
       const at = (t, o, top) => { const x = r.dx ? (r.dx > 0 ? r.x0 + t * L : r.x1 - t * L) : r.x0 + (o + 0.5) * W, z = r.dx ? r.z0 + (o + 0.5) * W : r.dz > 0 ? r.z0 + t * L : r.z1 - t * L; return [x, top ? city.rampHeight(r, x, z) + 0.02 : (r.base ?? city.height(x, z)) - (r.base === undefined ? 1 : 0), z]; };
       for (let k = 0; k < n; k++) {
@@ -235,7 +245,7 @@ export class CityView {
       }
       q.add(at(1, -0.5, 1), at(1, 0.5, 1), at(1, 0.5, 0), at(1, -0.5, 0), side);
     }
-    if (!city.ramps.length) return;
+    if (!q.p.length) return;
     const m = q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); if (this.night) this.light.light(m.material, 7, false); m.castShadow = m.receiveShadow = true; this.group.add(m);
   }
 
@@ -266,7 +276,7 @@ export class CityView {
     // Rail along the edge of the world.
     const q = new Quads(), red = C('#e8483c'), white = C('#fff8ea');
     const rail = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 5); for (let k = 0; k < n; k++) { const p = (t) => [ax + ((bx - ax) * t) / n, az + ((bz - az) * t) / n], [x0, z0] = p(k), [x1, z1] = p(k + 1), y0 = this.city.height(x0, z0), y1 = this.city.height(x1, z1); q.add([x0, y0 + 1.2, z0], [x1, y1 + 1.2, z1], [x1, y1 + 0.35, z1], [x0, y0 + 0.35, z0], k % 2 ? red : white); } };
-    rail(B.x0, B.z0, B.x1, B.z0); const deck = this.city.works.find((w) => w.kind === 'pier'); if (deck) { rail(B.x1, B.z0, B.x1, deck.z0); rail(B.x1, deck.z1, B.x1, B.z1); } else rail(B.x1, B.z0, B.x1, B.z1); rail(B.x1, B.z1, B.x0, B.z1); rail(B.x0, B.z1, B.x0, B.z0);
+    const gate = this.city.works.find((w) => w.kind === 'bridge'); if (gate) { rail(B.x0, B.z0, gate.x - gate.W, B.z0); rail(gate.x + gate.W, B.z0, B.x1, B.z0); } else rail(B.x0, B.z0, B.x1, B.z0); const deck = this.city.works.find((w) => w.kind === 'pier'); if (deck) { rail(B.x1, B.z0, B.x1, deck.z0); rail(B.x1, deck.z1, B.x1, B.z1); } else rail(B.x1, B.z0, B.x1, B.z1); rail(B.x1, B.z1, B.x0, B.z1); rail(B.x0, B.z1, B.x0, B.z0);
     this.group.add(q.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     // Hills across the water, already the colour of the air between.
     const hills = new Quads(), far = C(this.visual.fog).lerp(C(this.visual.sky), 0.4).multiply(C('#a9c9c0')), pale = far.clone().lerp(C(this.visual.fog), 0.6), N = 96;

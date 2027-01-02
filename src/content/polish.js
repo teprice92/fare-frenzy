@@ -42,7 +42,11 @@ export const districts = {
   tokyo: district('120 BPM city pop, electric piano, clean octave guitar and silky sax fills',
     'light rain on awnings, distant elevated train and wet tire hiss', 4,
     ['#dce6f4','#294261','#933853','#528486'], ['compact','van'],
-    ['Dodge the rain!', 'Beat the train!', 'Through the lights, please.', 'Splash through town!', 'Across town before dawn!'])
+    ['Dodge the rain!', 'Beat the train!', 'Through the lights, please.', 'Splash through town!', 'Across town before dawn!']),
+  sanFrancisco: district('122 BPM surf rock and hill-town soul, tremolo guitar, tambourine and brass stabs',
+    'distant foghorn, cable humming in its slot, gulls and a far-off streetcar bell', 2.5,
+    ['#c9533a','#2f6f73','#f0dfb8','#4d5f8a'], ['compact','hatchback'],
+    ['Over the hill!', 'Ring that bell!', 'Mind the gradient.', 'Get some air!', 'Right across the bay side!'])
 }
 
 const archetypes = {

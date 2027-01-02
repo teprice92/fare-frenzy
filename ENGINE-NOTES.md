@@ -1,6 +1,6 @@
 # Fare Frenzy engine notes
 
-Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.14.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
+Covers `index.html`, `src/main.js` and `src/engine/`. No build step. Current version: 0.15.0 (`src/engine/version.js`, shown on the title, pause and results screens; bump it on every build).
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
@@ -9,6 +9,59 @@ Needs WebGL2. Three.js 0.170, BufferGeometryUtils and GLTFLoader are in `vendor/
 ## Rule: no gear flicks
 
 Taylor, Dec 24 2026: no Drive/Reverse flicks or button sequences for anything. Items 9 of the research build order and the dash state machine in the physics addendum are deliberately not built. Boost, drift and hop are one button each, and braking while steering at speed also drifts.
+
+## v0.15.0 San Francisco
+
+A fifth map, id `sanFrancisco`, theme `bay`. Handling, prices and clocks are untouched.
+
+**Hills.** `grid.hills` in content gives each crossing a height; `City.height` keeps crossings level and runs streets straight between them, so the car needs no new code. The steepest street is 36%. A level crossing at the top of one throws the cab by itself a little; seven of them (`crest` features) have a lip as well and a banner. At 20 m/s a crest is a hop of under a second, at 42 about 1 to 1.5 s, on boost up to about 2 s, and the cab comes down on the same street. Traffic is kept off the stretch where it lands (`edge.shut`).
+
+**Crooked Drop.** A block of hairpins between hedges. Every bend can be driven; a ramp in the middle of each hedge makes the straight line at least four times as quick.
+
+**Bridge.** From the waterfront to a headland where you turn round. The rails hold at 30 m/s and half a radian. There are no fares on the headland.
+
+**Avenues.** Market Street and the Embarcadero are `cuts`, the same corridors as shortcuts. This turned up a fault: setback towers were built without asking whether a corridor ran through the lot, and six stood in Market Street. Fixed in `city.js`; the other four maps had none.
+
+**Cable cars.** `cablecars.js` (no Three.js) and `cableView.js`. Six cars on two lines. They ring, slow for a cab in the way, then push.
+
+**Look.** `bayView.js` has house fronts, bridge, hedges, rails, the island, sails, fog and gulls; `landmarkBay.js` the twelve landmarks. Fog is 20 instanced cards in one draw call, gulls are one too. A theme's `glow` sets where the sun stands; maps without it keep the old light.
+
+**Sound.** No clips were made. Music and ambience are Kite Bay's (`BORROWED` in `audioBank.js`) until `music-sanfrancisco` and `ambience-sanfrancisco` exist; pickup lines there are captions only; the bell is synthesised. Prompts are in docs/AUDIO-ASSETS.md.
+
+**Economy.** `tools/sim-economy.mjs --seeds 6 --map …`, 24 shifts a map, median length. The tool used to know four maps only.
+
+| Driver | San Francisco | Tokyo |
+|---|---|---|
+| expert | 362 s | 377 s |
+| good | 245 s | 240 s |
+| average | 156 s | 161 s |
+| beginner | 117 s | 109 s |
+
+The plain bot over 12 seeds: 10.9 deliveries and $3,365 a shift here, 10.6 to 11.2 and $3,121 to $3,348 on the other four. It never stood still for more than half a second.
+
+**Same place twice running.** The test now takes 100 seeds instead of 25. On 25 this map gave 7.6% by chance; on the next 100 it was 4.7%, with Florence at 5.3%. The 6% limit is the same.
+
+**Cost.** Whole frame with shadows, standing at each landmark's drop-off: 175 draw calls and 734,000 triangles on average, against 231 and 689,000 in Tokyo. The worst is Swanfeather Rotunda, which looks back over the whole city: 434 and 1.38 million, more than anywhere else in the game.
+
+**Checked.** `node --test tests/*.test.mjs`: 201 of 201. In headless Chromium with software rendering: all twelve landmarks, hills, bridge, Crooked Drop, cable cars, a drop-off, the title screen at two sizes, and Kite Bay and Las Vegas for changes, with no page errors.
+
+Not checked: how the hills feel to a person, a real GPU or its frame rate, a phone or gamepad.
+## Unreleased: Taylor, Marshall, the Pride Ride and the Tactical Taxi
+
+Two more cabbies, ten in all, with generated models fitted to Pippa's skeleton. Taylor's cab carries `stripes` (docs/CONTENT.md), drawn by `pride.js`:
+
+- On a model, `sprayable` in `cabs.js` swaps the single spray colour for one chosen per pixel: by height on the sides, by distance across everywhere else (bonnet, boot and tail). Six wide hard-edged bands, so they read from the chase camera. The plain paint beside them has confetti.
+- On a body made in code, `sideArt` paints the flanks and `runner` in `bodies.js` lays the flag over bonnet and boot.
+- The roof sign is the flag with the word in white on ink. `mirrorBall` stands on it and turns; it holds still with reduced motion.
+- Nothing here touches handling or pay. A licence paint changes only the paint around the flag.
+
+Marshall's cab carries `camo` and `tagline`, drawn by `stealth.js`:
+
+- On a model, `camoPaint` goes through the same hook in `sprayable` as the flag, but brings its own `lay`: it replaces the paint instead of shifting it, and takes in neighbouring hues, or the 4x4's orange shows through the black as maroon. Patches are 3D noise in cab space with hard edges. The paint is matte.
+- On a body made in code, `camoCoat` does the same to the plain coat.
+- `lookout` stands in for `roofSign`: rack, cardboard box with the tagline, and a "!" that hops every three seconds, or stays still with reduced motion. `readout` is the green plate between the tail lamps.
+
+Their twelve lines are captions only: no voices have been generated.
 
 ## v0.14.0 more landmarks, forecourts, eight cabbies
 
@@ -512,7 +565,7 @@ Files dropped on the window: a `.glb` is tried as the cab, a sound named after i
 | `sim.js` | One fixed 1/60 s step of everything. Returns events |
 | `car.js` | The handling. All numbers are in `TUNING` at the top |
 | `city.js` | Ground height, solids, ramps, road graph, block filling |
-| `traffic.js`, `peds.js`, `shift.js` | Traffic and near misses, pedestrians, clocks and fares |
+| `traffic.js`, `cablecars.js`, `peds.js`, `shift.js` | Traffic, cars on rails and near misses, pedestrians, clocks and fares |
 | `features.js`, `landmarkKinds.js` | Ramps, roofs and pits; landmarks as data |
 | `bot.js` | Plays with the same inputs as a person. Title screen and headless checks |
 | `content.js`, `defaults.js` | Content gateway and the built-in fallback |
@@ -718,7 +771,7 @@ Not checked: a person driving it, frame rate on a real GPU, a real gamepad or ph
 - Florence is Taylor's street plan snapped to a 200 m grid, not his exact roads: the engine only draws regular grids. His PC buildings are not used either; these are drawn in code.
 - Pitched roofs on homes and barns are only drawn. A cab that lands on one sinks to the flat top beneath.
 - The wooden arrow's tan is close to the sand and the orange fare class. The dark HUD card and STOP HERE help, but watch for it in a playtest.
-- Each map has one time of day: Florence and Kite Bay are always midday, Las Vegas always night, Tokyo always a rainy night.
+- Each map has one time of day: Florence and Kite Bay are always midday, Las Vegas always night, Tokyo always a rainy night, San Francisco always late afternoon.
 - Riders don't pick up neon colours as pedestrians do; only the headlamps, moon and sky light them.
 - Las Vegas's headlamps sit higher than real ones and cast no shadows, so their light passes through thin things.
 - Rain on Tokyo is only a look: grip is the same on every map.

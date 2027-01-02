@@ -11,11 +11,11 @@ import { landmarkOf, themeOf } from '../src/engine/look.js'
 import { mapCard } from '../src/engine/mapCard.js'
 import { DT, IDLE, Sim } from '../src/engine/sim.js'
 
-const maps = await loadMaps(), florence = findMap(maps, 'florence'), bay = findMap(maps, 'kiteBay'), vegas = findMap(maps, 'lasVegas'), tokyo = findMap(maps, 'tokyo')
+const maps = await loadMaps(), florence = findMap(maps, 'florence'), bay = findMap(maps, 'kiteBay'), vegas = findMap(maps, 'lasVegas'), tokyo = findMap(maps, 'tokyo'), frisco = findMap(maps, 'sanFrancisco')
 const quiet = async (f) => { const warn = console.warn, said = []; console.warn = (m) => said.push(m); try { return [await f(), said] } finally { console.warn = warn } }
 
-test('all four maps load, Florence first; any spelling of an id finds its map', async () => {
-  assert.deepEqual(maps.map((m) => m.id), ['florence', 'kiteBay', 'lasVegas', 'tokyo']); assert.ok(maps.every((m) => !m.builtIn))
+test('all five maps load, Florence first; any spelling of an id finds its map', async () => {
+  assert.deepEqual(maps.map((m) => m.id), ['florence', 'kiteBay', 'lasVegas', 'tokyo', 'sanFrancisco']); assert.ok(maps.every((m) => !m.builtIn))
   assert.equal(findMap(maps, 'KITE-bay'), bay); assert.equal(findMap(maps, 'atlantis'), null); assert.equal(findMap(maps, ''), null); assert.equal(findMap(maps, undefined), null)
   assert.equal((await loadContent()).id, 'kiteBay'); assert.equal((await loadContent(undefined, 'florence')).city.name, 'Florence')
 })
@@ -47,7 +47,7 @@ test('night dressing: by dark colours, by name, or by a neon arrow with no colou
   assert.equal(themeOf({ visual: { sky: '#101020' } }), 'coast'); assert.equal(themeOf({ ...bay.city, arrow: vegas.city.arrow }), 'coast'); assert.equal(themeOf({ ...vegas.city, visual: { ...vegas.city.visual, theme: 'desert' } }), 'desert')
 })
 
-for (const [id, others] of [['lasVegas', ['florence', 'kiteBay', 'tokyo']], ['tokyo', ['florence', 'kiteBay', 'lasVegas']]]) test(`content without ${id}, or with a broken one, plays the other three`, async () => {
+for (const [id, others] of [['lasVegas', ['florence', 'kiteBay', 'tokyo', 'sanFrancisco']], ['tokyo', ['florence', 'kiteBay', 'lasVegas', 'sanFrancisco']], ['sanFrancisco', ['florence', 'kiteBay', 'lasVegas', 'tokyo']]]) test(`content without ${id}, or with a broken one, plays the other four`, async () => {
   const rest = real.maps.filter((m) => m.id !== id), broken = { ...real.maps.find((m) => m.id === id), destinations: undefined }
   for (const list of [rest, [...rest, broken]]) { const [got] = await quiet(() => loadMaps(async () => ({ ...real, maps: list }))); assert.deepEqual(got.map((m) => m.id), others) }
 })
@@ -55,6 +55,11 @@ for (const [id, others] of [['lasVegas', ['florence', 'kiteBay', 'tokyo']], ['to
 test('rainy dressing: dark colours under a Tokyo arrow, or by name; the arrow alone never darkens a day map', () => {
   assert.equal(themeOf(tokyo.city), 'tokyo'); assert.equal(themeOf({ visual: { theme: 'tokyo' } }), 'tokyo'); assert.equal(themeOf({ arrow: { style: 'tokyo' } }), 'tokyo')
   assert.equal(themeOf({ ...bay.city, arrow: tokyo.city.arrow }), 'coast'); assert.equal(themeOf({ ...tokyo.city, arrow: vegas.city.arrow }), 'neon')
+})
+
+test('golden hour by the bay: dusty light under a cable car arrow, or by name; the arrow alone never changes a sea map', () => {
+  assert.equal(themeOf(frisco.city), 'bay'); assert.equal(themeOf({ visual: { theme: 'bay' } }), 'bay'); assert.equal(themeOf({ arrow: { style: 'cablecar' } }), 'bay')
+  assert.equal(themeOf({ ...bay.city, arrow: frisco.city.arrow }), 'coast'); assert.equal(themeOf({ ...florence.city, arrow: bay.city.arrow }), 'desert')
 })
 
 /** A map's content as it was before landmarks and features: the engine must still build that exactly as it did. `names` are the old names that mattered to it. */

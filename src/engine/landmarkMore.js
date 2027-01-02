@@ -6,11 +6,11 @@ import { BULBS, PULSE, STEADY, SWEEP } from './neon.js';
 
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), IRONY = '#3a3230';
 const WARM = '#ffcf8a', PINK = '#ff48ce', CYAN = '#4fd8ff', VIOLET = '#a06bff', GOLD = '#ffb84a';
-const each = (n, f) => { for (let i = 0; i < n; i++) f(i, n > 1 ? i / (n - 1) : 0); }, sides = (f) => { f(-1); f(1); };
+export const each = (n, f) => { for (let i = 0; i < n; i++) f(i, n > 1 ? i / (n - 1) : 0); }, sides = (f) => { f(-1); f(1); };
 /** A flat outline, `deep` thick, its middle at (x, y, z). */
-const cut = (points, deep, x, y, z) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([a, b]) => new THREE.Vector2(a, b))), { depth: deep, bevelEnabled: false }).translate(x, y, z - deep / 2);
+export const cut = (points, deep, x, y, z) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([a, b]) => new THREE.Vector2(a, b))), { depth: deep, bevelEnabled: false }).translate(x, y, z - deep / 2);
 /** A ball pulled out of shape. */
-const blob = (r, sx, sy, sz, n = 14) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7)).scale(sx, sy, sz);
+export const blob = (r, sx, sy, sz, n = 14) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7)).scale(sx, sy, sz);
 const cone = (r, h, n = 10) => new THREE.ConeGeometry(r, h, n).translate(0, h / 2, 0);
 /** One shape in many places, moved by `place(i, t, matrix)`. One draw call. */
 function many(k, geos, n, flood, place) {
@@ -18,7 +18,7 @@ function many(k, geos, n, flood, place) {
   const step = (t) => { for (let i = 0; i < n; i++) { place(i, t, M); m.setMatrixAt(i, M); } m.instanceMatrix.needsUpdate = true; }; step(0); k.extra.push(m); k.moving.push(step); return m;
 }
 /** Roof with corners that sweep up, for keeps and gates. */
-function swept(k, w, d, x, y, z, rise, tile, dark, top = 0.5) {
+export function swept(k, w, d, x, y, z, rise, tile, dark, top = 0.5) {
   const q = 6, edge = (t) => 1.1 * (Math.abs(t - 0.5) * 2) ** 3;
   for (const [a, w1, d1] of [[0, w, d], [1, d, w]]) for (const s of [-1, 1]) for (let i = 0; i < q; i++) {
     const p = (t, inn) => { const u = (t - 0.5) * (inn ? w1 * top : w1), v = (s * (inn ? d1 * top * 0.7 : d1)) / 2; return [x + (a ? v : u), y + (inn ? rise : edge(t)), z + (a ? u : v)]; };
@@ -26,7 +26,7 @@ function swept(k, w, d, x, y, z, rise, tile, dark, top = 0.5) {
   }
   k.box(w * top, 0.5, d * top * 0.7, x, y + rise - 0.3, z, dark).box(w * 0.94, 0.5, d * 0.94, x, y - 0.1, z, '#f0e8da');
 }
-const awning = (k, w, d, x, y, z, c, n = Math.round(w / 1.5)) => each(n, (i) => k.add(tint(new THREE.BoxGeometry(w / n, 0.14, d).rotateX(0.36).translate(x + (i + 0.5) * (w / n) - w / 2, y, z), i % 2 ? '#fff6e6' : c)));
+export const awning = (k, w, d, x, y, z, c, n = Math.round(w / 1.5)) => each(n, (i) => k.add(tint(new THREE.BoxGeometry(w / n, 0.14, d).rotateX(0.36).translate(x + (i + 0.5) * (w / n) - w / 2, y, z), i % 2 ? '#fff6e6' : c)));
 /** Picture for the ball of the arena: colours that roll round it, with a pattern that changes every eight seconds. */
 const BALL = `varying vec3 p, n, v; uniform float uTime; vec3 hue(float h) { return .55 + .45 * cos(6.283 * (h + vec3(0., .33, .67))); }
   void main() { vec3 q = normalize(p); float a = atan(q.x, q.z), h = q.y, t = uTime, s = mod(floor(t / 8.), 3.), f = fract(t / 8.); vec3 c;

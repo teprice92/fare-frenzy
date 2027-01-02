@@ -48,8 +48,11 @@ Prompts are in the tables below. What to listen for: does the engine still sound
 | `music-florence` | about 142 s | Original instrumental arcade driving loop, 108 BPM desert western, twang guitar, galloping brushes and upright bass. 64 bars, immediate downbeat, leave room for dialogue, seamless turnaround, no vocals or fade. |
 | `music-lasvegas` | about 130 s | Original instrumental arcade driving loop, 118 BPM neon lounge, smoky vibraphone, syncopated keys and synth bass. 64 bars, immediate downbeat, leave room for dialogue, seamless turnaround, no vocals or fade. |
 | `music-tokyo` | about 128 s | Original instrumental arcade driving loop, 120 BPM city pop, electric piano, clean octave guitar and silky sax fills. 64 bars, immediate downbeat, leave room for dialogue, seamless turnaround, no vocals or fade. |
+| `music-sanfrancisco` | about 126 s | Original instrumental arcade driving loop, 122 BPM surf rock and hill-town soul, tremolo guitar, tambourine and brass stabs. 64 bars, immediate downbeat, leave room for dialogue, seamless turnaround, no vocals or fade. |
 
 Switch Instrumental on. Ask for no long intro and no fade-out: the track has to run into itself. Suno decides the length itself, so trim to a whole number of bars near the length given. Anything up to 4 minutes is accepted.
+
+**Not made yet:** everything for San Francisco (v0.15.0): one Suno track, one ambience, the bell and five pickup lines. Until then the city borrows Kite Bay's music and ambience (`BORROWED` in `src/engine/audioBank.js`), the bell is synthesised, and pickup lines there are captions only. A file under its own name takes over by itself.
 
 ### Ambience (ElevenLabs sound effects, loop on)
 
@@ -59,6 +62,7 @@ Switch Instrumental on. Ask for no long intro and no fade-out: the track has to 
 | `ambience-florence` | 20 s | 20s seamless loop, dry breeze in scrub, faint cicadas and distant gravel crunch. No speech or music. |
 | `ambience-lasvegas` | 20 s | 20s seamless loop, distant boulevard wash, glass clinks and soft fountain spray. No speech or music. |
 | `ambience-tokyo` | 20 s | 20s seamless loop, light rain on awnings, distant elevated train and wet tire hiss. No speech or music. |
+| `ambience-sanfrancisco` | 20 s | 20s seamless loop, distant foghorn, cable humming in its slot, gulls and a far-off streetcar bell. No speech or music. |
 
 ### Driving loops (ElevenLabs sound effects, loop on)
 
@@ -93,6 +97,7 @@ ElevenLabs makes nothing under 0.5 s; for shorter ones generate 0.5 s and leave 
 | `near-miss` | 0.5 s | 0.5s isolated one-shot, car whipping past very close, falling whoosh, no horn. No music, no speech. |
 | `horn-1` | 0.5 s | 0.5s isolated one-shot, one friendly two-tone compact car horn beep. No music, no speech. |
 | `horn-2` | 0.8 s | 0.8s isolated one-shot, short then long annoyed sedan horn, beep-beeeep. No music, no speech. |
+| `cable-bell` | 1.1 s | 1.1s isolated one-shot, brass cable car bell rung by hand, ding-ding, ding-ding. No music, no speech. |
 | `tick` | 0.5 s | 0.5s isolated one-shot, single dry taxi meter tick at the very start, then silence. No music, no speech. |
 | `shift-over` | 2 s | 2s isolated one-shot, three strikes of a small mechanical desk bell, the last one ringing out. No music, no speech. |
 | `rank-up` | 2 s | 2s isolated one-shot, five bright bells climbing quickly to a sparkling ring. No speech. |
@@ -123,22 +128,27 @@ Greetings, said while getting in. The same words appear on screen:
 | `voice-hurried-pickup-florence` | hurried | "Shade, quick!" |
 | `voice-hurried-pickup-lasvegas` | hurried | "Lights up!" |
 | `voice-hurried-pickup-tokyo` | hurried | "Dodge the rain!" |
+| `voice-hurried-pickup-sanfrancisco` | hurried | "Over the hill!" |
 | `voice-performer-pickup-kitebay` | performer | "Catch that breeze!" |
 | `voice-performer-pickup-florence` | performer | "Dust off those wheels!" |
 | `voice-performer-pickup-lasvegas` | performer | "Showtime, driver!" |
 | `voice-performer-pickup-tokyo` | performer | "Beat the train!" |
+| `voice-performer-pickup-sanfrancisco` | performer | "Ring that bell!" |
 | `voice-observer-pickup-kitebay` | observer | "Window down, please." |
 | `voice-observer-pickup-florence` | observer | "Air on, please." |
 | `voice-observer-pickup-lasvegas` | observer | "Follow the glow!" |
 | `voice-observer-pickup-tokyo` | observer | "Through the lights, please." |
+| `voice-observer-pickup-sanfrancisco` | observer | "Mind the gradient." |
 | `voice-daredevil-pickup-kitebay` | daredevil | "Race the waves!" |
 | `voice-daredevil-pickup-florence` | daredevil | "Chase that sunset!" |
 | `voice-daredevil-pickup-lasvegas` | daredevil | "Make it sparkle!" |
 | `voice-daredevil-pickup-tokyo` | daredevil | "Splash through town!" |
+| `voice-daredevil-pickup-sanfrancisco` | daredevil | "Get some air!" |
 | `voice-regular-pickup-kitebay` | regular | "Long way up the coast!" |
 | `voice-regular-pickup-florence` | regular | "Open road ahead!" |
 | `voice-regular-pickup-lasvegas` | regular | "All the way down the strip!" |
 | `voice-regular-pickup-tokyo` | regular | "Across town before dawn!" |
+| `voice-regular-pickup-sanfrancisco` | regular | "Right across the bay side!" |
 
 Reactions, on every map. On screen each rider has their own wording, so these are kept short and general. The tip line matches the screen:
 

@@ -1,3 +1,12 @@
+# Taylor and Marshall handoff
+
+| Home | Driver ID | Body | Cab | Roof sign | Persona |
+| --- | --- | --- | --- | --- | --- |
+| Florence | taylor | coupe | Convertible, `Pride Ride` | PRIDE | performer |
+| Florence | marshall | wagon | 4x4, `Tactical Taxi` | ! | observer |
+
+The roster is now ten, and `validateDrivers` takes six to ten. New optional cab fields `name`, `stripes`, `camo` and `tagline` are in docs/CONTENT.md. Marshall's cab is a homage to stealth games, all drawn here: keep logos, names and art from any real game out of it. Both are real people who asked to be in the game, so keep their bios kind. Their twelve voice lines are not recorded.
+
 # v0.10 model and driver voice handoff
 
 Claude can import `drivers` and `passengerModels` from src/content/index.js. Read `driver.cab.model` and `driver.cab.livery`. Resolve riders with `passengerModels[map.id][rider.persona]`. Kite Bay has no assigned pack, so it borrows Business, Crooner, Tourist, Gamer and Madam. No driver meshes are available.

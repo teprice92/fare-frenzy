@@ -23,7 +23,7 @@ export class Traffic {
     this.city = city; this.conf = conf; this.rand = rng(seed); this.time = 0; this.cars = []; this.movers = []; this.loose = [];
     this.half = city.X[0].width / 2; this.laneW = city.X[0].width / city.lanes; this.outer = city.lanes / 2 - 1; this.at = {};
     // Streets out of each crossing, worked out once.
-    this.out = new Map(city.nodes.map((n) => [n, []])); for (const e of city.edges) { e.dx = (e.to.x - e.from.x) / e.len; e.dz = (e.to.z - e.from.z) / e.len; this.out.get(e.from).push(e); }
+    this.out = new Map(city.nodes.map((n) => [n, []])); for (const e of city.edges) { e.dx = (e.to.x - e.from.x) / e.len; e.dz = (e.to.z - e.from.z) / e.len; if (!e.shut) this.out.get(e.from).push(e); }
     const km = city.edges.reduce((n, e) => n + e.len, 0) / 2000;
     this.count = Math.min(conf.maxCars, Math.round(km * conf.carsPerRoadKm));
     for (const p of city.parked) this.add({ parked: true, x: p.x, z: p.z, y: p.y ?? city.height(p.x, p.z), yaw: p.yaw, vx: 0, vz: 0, vy: 0 });
@@ -39,7 +39,7 @@ export class Traffic {
   spawn(c, car, min = this.conf.spawnMin) {
     if (c.hidden && c.retry > this.time) return false; c.retry = this.time + 0.3;       // no room now: look again in a moment, not every step
     const { city, conf, rand } = this, clear = conf.intersectionClearance;
-    const near = city.edges.filter((e) => Math.hypot((e.from.x + e.to.x) / 2 - car.x, (e.from.z + e.to.z) / 2 - car.z) < conf.spawnMax);
+    const near = city.edges.filter((e) => !e.shut && Math.hypot((e.from.x + e.to.x) / 2 - car.x, (e.from.z + e.to.z) / 2 - car.z) < conf.spawnMax);
     for (let k = 0; k < 14 && near.length; k++) {
       const e = rand.pick(near), lane = e.ramp ? this.outer : Math.floor(rand() * city.lanes / 2), s = rand.range(clear, e.len - clear), p = this.lane(e, lane, s, {});
       const dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz), ahead = (dx * Math.sin(car.yaw) + dz * Math.cos(car.yaw)) / d;
@@ -85,6 +85,7 @@ export class Traffic {
     if (!c.turn && c.s < stop + 2.5 && !this.green(e.to, Math.abs(e.dx) > 0.5)) room = Math.max(0, stop - c.s);      // past the line by more than that it is already on its way through
     if (!c.turn) for (const o of this.movers) if (o !== c && o.edge === e && o.lane === c.lane && !o.hidden && !o.turn && !o.knocked && o.s > c.s) room = Math.min(room, o.s - c.s - 7);
     for (const o of this.loose) if (o !== c && (o.knocked || o.turn) && Math.abs(o.x - c.x) < 20 && Math.abs(o.z - c.z) < 20) room = Math.min(room, this.ahead(c, o, dx, dz));
+    if (this.others) for (const o of this.others) if (Math.abs(o.dx * dx + o.dz * dz) < 0.9) for (const p of o.ends) room = Math.min(room, this.ahead(c, p, dx, dz));     // cable cars go first
     const cab = this.ahead(c, car, dx, dz); room = Math.min(room, cab);
     if (c.turn && c.bend) want = Math.min(want, 9);          // nobody takes a corner flat out
     want = Math.min(want, Math.sqrt(Math.max(0, room) * 9));
@@ -140,7 +141,7 @@ export class Traffic {
       c.vx = c.vz = 0; c.y = g; if (c.parked) return;
       c.turn = null; c.back = 1.5; c.speed = 0;
       let best = Infinity;                                 // rejoin the closest lane
-      for (const e of this.city.edges) for (let lane = 0; lane < this.city.lanes / 2; lane++) {
+      for (const e of this.city.edges) if (!e.shut) for (let lane = 0; lane < this.city.lanes / 2; lane++) {
         const s = clamp(((c.x - e.from.x) * (e.to.x - e.from.x) + (c.z - e.from.z) * (e.to.z - e.from.z)) / e.len, this.half, e.len - this.half - 6), q = this.lane(e, lane, s, {}), d = Math.hypot(q.x - c.x, q.z - c.z) + Math.abs(wrap(q.dir - c.yaw)) * 2;
         if (d < best && !(e.ramp && lane === 0)) { best = d; c.edge = e; c.lane = c.track = lane; c.s = s; }
       }

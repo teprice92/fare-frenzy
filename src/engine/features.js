@@ -61,6 +61,49 @@ const BUILD = {
   },
 };
 
+/** A lip on a crossing in the hills, over the lanes that go the way of `dir`. The tyres hold any street, so this is what makes a crest throw the cab.
+ * `edge: 'out'`: the last metres before the street falls away. `'in'`: it carries the climb on a little past where the street goes flat.
+ * From behind it is lower than a kerb the cab climbs (STEP_UP), and the street's traffic in that direction stays away, so there is room to land. */
+export const LIP = { out: [8, 0.8], in: [16, 0.85] };
+function crest(city, f) {
+  const n = city.nodes.find((o) => o.i === f.at[0] && o.j === f.at[1]), half = city.X[0].width / 2, F = new Frame(city, { x0: n.x - half, x1: n.x + half, z0: n.z - half, z1: n.z + half }, f.dir), [dx, dz] = F.way, right = dx || -dz, v = [right * 0.8, right * (half - 0.8)].sort((a, b) => a - b), [len, up] = LIP[f.edge];
+  const u = f.edge === 'out' ? F.L - len : -len; F.slope(u, u + len, ...v, F.ground(u), n.y + up); F.sign(u, (v[0] + v[1]) / 2, v[1] - v[0], f.name);
+  Object.assign(city.jumps.at(-1), { hill: f.edge, gate: { u: f.edge === 'out' ? len + 1.6 : -3, v: -half / 2, half: half + 1.5 } });
+  for (const e of city.edges) if (f.edge === 'out' ? e.from === n && Math.sign(e.to.x - n.x) === dx && Math.sign(e.to.z - n.z) === dz : e.to === n && Math.sign(n.x - e.from.x) === dx && Math.sign(n.z - e.from.z) === dz) e.ramp = e.shut = true;
+}
+
+/** The great bridge, north from the shore at `column`: an approach with a kicker at the top of the lanes out, a deck under two towers, and a headland to turn round on. */
+function bridge(city, f) {
+  const B = city.bounds, x = city.X[f.column].at, W = 10, F = new Frame(city, { x0: x - W, x1: x + W, z0: B.z0 - 400, z1: B.z0 + 34 }, 'n'), g = city.height(x, B.z0), y = g + 14, land = g + 5, END = 330, plain = (o) => Object.assign(o, { plain: true });
+  city.annexes.push({ side: 'n', x0: x - 62, x1: x + 62, z0: B.z0 - 400, z1: B.z0 + 4 });
+  plain(F.slope(0, 78, -W, W, g, y)); F.slope(62, 78, 0.6, W - 1, g + (14 * 62) / 78, y + 1.9, y - 2); F.sign(0, 5, 9, f.name);
+  city.addSlab(F.rect(78, 270, -W, W), y, 'bridge', { under: 1.8 }); plain(F.slope(270, END, -W, W, y, land)); city.addSlab(F.rect(END, 432, -58, 58), land, 'headland', { deep: 12 });
+  // Parapets, in short pieces so that they follow the slopes.
+  const h = (u) => (u < 78 ? g + (14 * u) / 78 : u < 270 ? y : y + ((land - y) * (u - 270)) / (END - 270)), rails = [], wall = (u0, u1, v0, v1, top) => rails.push(city.addSolid({ ...F.rect(u0, u1, v0, v1), y0: top - 3, y1: top, kind: 'rail' }));
+  for (let u = 30; u < END; u += 6) for (const s of [-1, 1]) wall(u, u + 6, s * W, s * (W + 0.6), Math.max(h(u), h(u + 6)) + 1.25);
+  for (const s of [-1, 1]) { wall(END, 432, s * 58, s * 58.6, land + 1.25); wall(END, END + 0.6, s * W, s * 58, land + 1.25); } wall(431.4, 432, -58, 58, land + 1.25);
+  for (const s of [-1, 1]) wall(33.4, 34, s * W, s * 62, g + 1.25);      // and along the shore either side, where the sea is open
+  city.works.push({ kind: 'bridge', F, x, W, y, g, land, END, h, rails, towers: [112, 240] });
+}
+
+/** A street folded into a hillside. Seven legs of brick between six beds of hedge, and, for anyone in a hurry, a ramp through the middle of every bed. `dir` is downhill, and the block must fall that way only. */
+export const ZIG = { start: 14, leg: 11, bed: 10, side: 53, open: 13, cut: 5.5 };
+function lombard(F, f, keep) {
+  const { start, leg, bed, side, open, cut } = ZIG, { city } = F, N = 6, hedge = (u0, u1, v0, v1, up = 1.1) => { const r = F.rect(u0, u1, v0, v1), g = [F.ground(u0, v0), F.ground(u1, v0), F.ground(u0, v1), F.ground(u1, v1)]; city.beds.push(city.addSolid({ ...r, y0: Math.min(...g) - 1, y1: Math.max(...g) + up, kind: 'hedge' })); };
+  for (let k = 0; k < N; k++) {
+    const u = start + leg + k * (leg + bed), flip = k % 2 ? 1 : -1, a = side * flip, b = -(side - open) * flip;     // the bed grows from one side and leaves the turn open at the other
+    hedge(u, u + bed, Math.min(a, flip * cut), Math.max(a, flip * cut)); hedge(u, u + bed, Math.min(b, -flip * cut), Math.max(b, -flip * cut));
+    F.slope(u, u + bed, -cut, cut, F.ground(u), F.ground(u) + 0.35); if (k === 0) F.sign(u, 0, cut * 2, f.name);
+  }
+  const end = start + leg + N * (leg + bed); for (let u = start; u < end - 1; u += 9) for (const s of [-1, 1]) hedge(u, Math.min(end, u + 9), s > 0 ? side : -side - 1.6, s > 0 ? side + 1.6 : -side);
+  // Houses either side, each on its own step.
+  for (let u = 8; u < F.L - 18; u += 13) for (const s of [-1, 1]) { const r = F.rect(u, u + 12.6, s > 0 ? side + 5 : -side - 21, s > 0 ? side + 21 : -side - 5), tone = city.rand(); Object.assign(city.addBox(r.x0, r.x1, r.z0, r.z1, 7 + tone * 4, 'building', city.rand()), { quiet: true, row: F.way[0] ? (s > 0 ? 'n' : 's') : s > 0 ? 'w' : 'e' }); }
+  keep.push(F.rect(0, F.L, -84, 84)); city.works.push({ kind: 'lombard', F, N, end });
+}
+BUILD.lombard = lombard;
+/** Features that stand on the shore or a crossing rather than in a block. */
+const SITES = { pier, bridge, crest };
+
 /** Out to sea from the east shore beside the last crossing: a raised boardwalk down to a pier, a kicker at its end, and a barge to land on, with a kicker home. */
 function pier(city, f) {
   const B = city.bounds, z = f.z ?? 772, x = B.x1, g = city.height(x, z), w = 12, F = new Frame(city, { x0: x - 14, x1: x + 200, z0: z - w, z1: z + w }, 'e');
@@ -74,7 +117,7 @@ function pier(city, f) {
 /** Build every feature of the map and claim its blocks: `city.owned` holds, per block, what must stay clear when the rest of it is filled in. */
 export function layFeatures(city, list) {
   for (const f of list) {
-    if (f.kind === 'pier') { pier(city, f); continue; }
+    if (Object.hasOwn(SITES, f.kind)) { SITES[f.kind](city, f); continue; }
     if (!Object.hasOwn(BUILD, f.kind)) continue;
     const blocks = f.blocks || [f.block], own = blocks.map(([i, j]) => city.own(i, j, 'works'));
     if (f.kind === 'flyover') {

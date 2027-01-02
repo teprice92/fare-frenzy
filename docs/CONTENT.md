@@ -1,8 +1,8 @@
-# Fare Frenzy v0.13 content
+# Fare Frenzy v0.15 content
 
 ## Unreal model lookup
 
-Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. `driver.model` optionally names a driver mesh (all eight have one). A driver without one, or whose file fails to load, keeps the built-in shape.
+Import `cabModels`, `passengerModels`, `drivers` and `maps` from src/content/index.js. Model names are case-sensitive logical keys. Lando will supply the files separately. `driver.model` optionally names a driver mesh (all ten have one). A driver without one, or whose file fails to load, keeps the built-in shape.
 
 - Resolve the selected driver's `cab.model` against the twelve names in `cabModels`. Read `cab.livery` as art direction for the two existing decals. Keep the existing paint channels and roof sign. Use `cab.bodyStyle` for procedural fallback when a mesh is missing.
 - For each solo or group stop, find the rider by `stop.passengerId` in the active map's passengers. Look up `passengerModels[map.id][rider.persona]`. Kite Bay borrows models from all three regional sets. Use the existing rider look if the mesh is unavailable.
@@ -33,14 +33,16 @@ Import `drivers`, `driverStatBounds` and `validateDrivers` from src/content/inde
 - Use `name`, `personality` and `bio` for the driver card. Resolve `homeMap` against `maps[].id` for the hometown label. It has no effect on eligibility.
 - Pass the driver to `personaOf` for the existing rider voice archetype. The mapping describes delivery only. Rider scripts belong to passengers. No driver clips ship with this table.
 - Read `cab.bodyStyle` from the shared traffic vocabulary (sedan, wagon, pickup, compact, coupe, van, hatchback). Use `cab.primary` for body paint, `secondary` for roof and trim and `accent` for graphics. All three are six-digit hex colors. Keep the design intact when applying a paint override by changing only the rendered primary color.
-- `cab.roofSign` is one to six uppercase letters or digits. `cab.decals` lists two distinct motifs in door and rear panel order. Supported tokens are wave, checks, stripe, flame, sun, stars, hearts, bolt and wings.
+- `cab.roofSign` is one to six uppercase letters or digits, or a single `!`. `cab.decals` lists two distinct motifs in door and rear panel order. Supported tokens are wave, checks, stripe, flame, sun, stars, hearts, bolt and wings.
+- `cab.name` (optional) is what the driver card calls the cab, instead of its body style. `cab.stripes` (optional) is exactly six hex colors, top to bottom. They go over the cab's own paint as a flag along the sides and lengthwise over bonnet and boot, fill the roof sign, sprinkle confetti on the paint that still shows and add a turning mirror ball. Taylor's Pride Ride uses it. A paint override changes only the paint around the stripes.
+- `cab.camo` (optional, not together with `stripes`) is exactly three hex colors: patches over the cab's own paint. It also swaps the roof sign and party piece for a cardboard box on a rack with a red "!" over it. `cab.tagline` (optional, up to 24 characters) goes on the driver card, and with `camo` on the box and across the tail in `accent`. Marshall's Tactical Taxi uses both. A paint override changes only the paint between the patches.
 - `stats` holds display ratings for `speed`, `acceleration` and `handling`. Higher is stronger. Each integer runs from 1 to 5 inclusive and the three sum to 9. Read `min`, `max` and `total` from `driverStatBounds`. These ratings supply flavor only and have no physics units.
 
-Edit src/content/drivers.js and call `validateDrivers(rows)` with six to eight entries. IDs and case-insensitive trimmed names must be unique. The validator returns true or throws. Module-level `validateContent()` includes the shipped roster. Per-map validation and fare generation stay independent.
+Edit src/content/drivers.js and call `validateDrivers(rows)` with six to ten entries. IDs and case-insensitive trimmed names must be unique. The validator returns true or throws. Module-level `validateContent()` includes the shipped roster. Per-map validation and fare generation stay independent.
 
 ## Map selection
 
-Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`, `lasVegas`, `tokyo`. All four are open on a new save. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
+Import `maps` from src/content/index.js. It is an array of complete content bundles in title order, IDs `florence`, `kiteBay`, `lasVegas`, `tokyo`, `sanFrancisco`. All five are open on a new save. Display `entry.city.name`. Pass the selected entry through the usual gateway checks and use its bound `generateFares` for every batch. Top-level exports still play Kite Bay. Treat a module without maps as one playable bundle, including the built-in fallback.
 
 Each entry has this shape.
 
@@ -136,6 +138,7 @@ Data exports are JSON-safe. Treat them as read-only. Functions require no DOM or
 - Las Vegas kinds: needle, parisTower, fountainLake, pyramid, vegasWheel, castle, volcano, welcomeSign, sphereArena, guitarHotel, coasterCasino, gondolaCanal
 - Tokyo kinds: redTower, skySpire, scramble, temple, robot, bayWheel, station, castleKeep, fishMarket, animeTower, lanternGate, riverBridge
 - Florence kinds: courthouse, waterTower, missionChurch, grainSilo, mineHeadframe, desertWindmill, cactusGate, rodeoArena, railDepot, oldJail, operaHouse, cottonGin
+- San Francisco kinds: gateBridge, fineRotunda, crabWharf, prisonRock, switchbackGarden, hoseTower, ferryClock, jadeGate, spirePyramid, turntable, paintedRow, crestLookout
 - Kite Bay kinds: lighthouse, pierWheel, marinaCrane, cliffArch, boardwalkArch, aquariumDome, sewingNeedle, boardwalkArcade, surfShacks, tidePools, fogHorn, sailMarina
 
 `landmarkShare` is how often a fare is sent to a landmark when its pickup has one within its class. Of those, it goes to one that the fewest riders of the set are going to.
@@ -154,7 +157,24 @@ The forecourt (canopy, queue, flags, valet cars) needs no content. src/engine/pl
 | flyover | Over the street between two `blocks` along `dir`; `gap: true` leaves the middle out |
 | canal | Water through a row of `blocks`, a kicker in each |
 | wash | Dry river bed through a row of `blocks`, open at both ends |
-| pier | Boardwalk, pier, kicker and barge off the east shore. Coast maps only |
+| pier | Boardwalk, pier, kicker and barge off the east shore. Maps with a sea only |
+| crest | A lip where a steep street meets a level crossing, so the cab takes off. `at: [column, row]` is the crossing (crossings, not blocks), `edge` is the `in` or `out` side of it along `dir`. Needs `grid.hills`. Traffic stays off the stretch where the cab lands |
+| lombard | A `block` of brick hairpins between hedges, downhill along `dir`, with a ramp through each hedge |
+| bridge | Suspension bridge from the north shore at street `column` to a headland with room to turn. Maps with a sea only |
+
+Three more things a city may have. All are optional, and maps without them are unchanged.
+
+- `grid.hills[row][column]`: the height in metres of every crossing. Crossings are level out to their kerbs and streets run straight between them, so the grade is the height difference over the length of the block between kerbs. 60 m is 36%, the steepest in use. The physics is the same as everywhere: only the ground differs.
+- `avenues: [{ name, width, points }]`: streets that ignore the grid, through crossings. Buildings keep clear. Fares are still measured along the grid, so an avenue is time in hand.
+- `tracks: [{ name, kind, cars, speed, from, to }]`: cars on rails down the middle of a street, kind `cable` or `tram`. They ring, and they do not give way for long.
+
+## Authoring San Francisco
+
+Select `maps.find(m => m.id === 'sanFrancisco')`. The bundle binds `sanFrancisco`, `sanFranciscoPassengers` and `sanFranciscoGroups` from src/content/sanfrancisco.js. The 9 × 9 grid has 200 m blocks. An address is column then row from the northwest; 40 pickups and 40 destinations alternate and 88 is free. The north row is the waterfront and stays at height 0, or the bridge and the shore do not meet it.
+
+Market Street runs 82 to 28 and the Embarcadero curves 70 to 71. Keep landmarks and features off both, and off the two tracks (the x = 0 street and Market Street). After changing a hill, run tests/sanfrancisco.test.mjs: it checks the grade and drives every crest at three speeds. Names are ours: no real venues.
+
+No driver lives here yet, so the roster still has two for each of the other four maps.
 
 ## Authoring Tokyo
 

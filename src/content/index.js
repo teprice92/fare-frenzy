@@ -7,6 +7,7 @@ import { pickFare, doorsOf } from './landmarks.js'
 export { landmarkShare } from './landmarks.js'
 export { titleTheme, stingers, drivingSounds } from './polish.js'
 import { tokyo, tokyoPassengers, tokyoGroups } from './tokyo.js'
+import { sanFrancisco, sanFranciscoPassengers, sanFranciscoGroups } from './sanfrancisco.js'
 import { lasVegas, vegasPassengers, vegasGroups } from './vegas.js'
 import { licenseRanks, cabColors, resultsCopy } from './progression.js'
 export * from './progression.js'
@@ -52,10 +53,12 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
     return true
   }
   const { grid: g, pickups, destinations, ramps, shortcuts } = map
-  const { spacing, width, origin, columnHeights, rowHeights } = g
+  const { spacing, width, origin, columnHeights, rowHeights, hills } = g
   check(label(map.name) && Number.isFinite(origin) && positive(width) && width < spacing &&
     positive(spacing) && Number.isInteger(g.lanes) && g.lanes >= 2 && !(g.lanes % 2) &&
-    [columnHeights, rowHeights].every(a => a.length >= 2 && a.every(Number.isFinite)), 'Invalid grid')
+    [columnHeights, rowHeights].every(a => a.length >= 2 && a.every(Number.isFinite)) &&
+    (hills === undefined || (Array.isArray(hills) && hills.length === rowHeights.length &&
+      hills.every(row => row?.length === columnHeights.length && row.every(Number.isFinite)))), 'Invalid grid')
   check(label(map.arrow?.style) && hex(map.arrow.color) &&
     (map.arrow.asset === null || label(map.arrow.asset)), 'Invalid arrow')
   validateColors(map.visual, 'visual', ['sky', 'fog', 'sun', 'road', 'sidewalk', 'accent'],
@@ -63,7 +66,7 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
   function node({ x, y, z }) {
     const c = (x - origin) / spacing, r = (z - origin) / spacing
     return [x,y,z].every(Number.isFinite) && Number.isInteger(c) && Number.isInteger(r) &&
-      y === columnHeights[c] + rowHeights[r]
+      y === columnHeights[c] + rowHeights[r] + (hills?.[r]?.[c] ?? 0)
   }
   const ids = [...pickups, ...destinations, ...riders]
   unique(ids, p => p.id)
@@ -86,10 +89,18 @@ export function validateContent(map = city, riders = passengers, cars = baseTraf
     d.corner?.length === 2 && d.corner.every(n => n === 1 || n === -1) &&
     [d.drop?.x, d.drop?.z].every(Number.isFinite) &&
     Math.max(Math.abs(d.drop.x - d.x), Math.abs(d.drop.z - d.z)) <= width)), 'Invalid landmark')
+  const at = a => Array.isArray(a) && a.length === 2 && a.every(Number.isInteger) &&
+    a[0] >= 0 && a[1] >= 0 && a[0] < columnHeights.length && a[1] < rowHeights.length
+  check((map.avenues ?? []).every(a => label(a?.name) && positive(a.width) && a.width <= width && a.points?.length >= 2 &&
+    a.points.every(p => [p?.x, p?.z].every(Number.isFinite)) && node(a.points[0]) && node(a.points.at(-1))), 'Invalid avenue')
+  check((map.tracks ?? []).every(t => label(t?.name) && ['cable', 'tram'].includes(t.kind) && positive(t.speed) &&
+    Number.isInteger(t.cars) && t.cars > 0 && [t.from?.x, t.from?.z, t.to?.x, t.to?.z].every(Number.isFinite) &&
+    Math.hypot(t.to.x - t.from.x, t.to.z - t.from.z) > spacing), 'Invalid track')
   const onMap = b => Array.isArray(b) && b.length === 2 && b.every(Number.isInteger) &&
     b[0] >= 0 && b[1] >= 0 && b[0] < columnHeights.length - 1 && b[1] < rowHeights.length - 1
   check((map.features ?? []).every(f => label(f?.kind) && label(f.name) &&
-    (f.kind === 'pier' || (f.blocks ?? [f.block]).every(onMap)) &&
+    (f.kind === 'pier' || (f.kind === 'crest' ? at(f.at) && ['in', 'out'].includes(f.edge) && f.dir :
+      f.kind === 'bridge' ? at([f.column, 0]) : (f.blocks ?? [f.block]).every(onMap))) &&
     (f.dir === undefined || 'nsew'.includes(f.dir))), 'Invalid feature')
   check(tiers.map(t => t.id).join() === 'red,orange,yellow,light-green,green' &&
     tiers.every((t,i) => positive(t.spawnWeight) && positive(t.radius) && t.radius <= width/2 && /^#[a-f0-9]{6}$/i.test(t.color) &&
@@ -221,7 +232,8 @@ export const maps = [
   mapBundle('florence', florence, florencePassengers, florenceGroups),
   kiteBay,
   mapBundle('lasVegas', lasVegas, vegasPassengers, vegasGroups),
-  mapBundle('tokyo', tokyo, tokyoPassengers, tokyoGroups)
+  mapBundle('tokyo', tokyo, tokyoPassengers, tokyoGroups),
+  mapBundle('sanFrancisco', sanFrancisco, sanFranciscoPassengers, sanFranciscoGroups)
 ]
 export const { generateFares, validateFare } = kiteBay
 
@@ -253,7 +265,7 @@ export function validateProgression(ranks = licenseRanks, paints = cabColors, co
 const decalStyles = ['wave', 'checks', 'stripe', 'flame', 'sun', 'stars', 'hearts', 'bolt', 'wings']
 
 export function validateDrivers(rows = drivers) {
-  check(Array.isArray(rows) && rows.length >= 6 && rows.length <= 8, 'Invalid driver count')
+  check(Array.isArray(rows) && rows.length >= 6 && rows.length <= 10, 'Invalid driver count')
   for (const driver of rows) {
     check(label(driver?.id) && /^[a-z][a-z0-9-]*$/.test(driver.id) &&
       [driver.name, driver.personality, driver.bio].every(label), 'Invalid driver profile')
@@ -270,7 +282,13 @@ export function validateDrivers(rows = drivers) {
     check(home.passengers.some(p => p.persona === persona), 'Invalid persona for ' + id)
     check(maps.some(m => m.traffic.bodyStyles.includes(cab?.bodyStyle)), 'Invalid cab body for ' + id)
     check([cab.primary, cab.secondary, cab.accent].every(hex), 'Invalid cab colors for ' + id)
-    check(label(cab.roofSign) && /^[A-Z0-9]{1,6}$/.test(cab.roofSign), 'Invalid roof sign for ' + id)
+    check(cab.name === undefined || label(cab.name), 'Invalid cab name for ' + id)
+    check(cab.stripes === undefined || (Array.isArray(cab.stripes) && cab.stripes.length === 6 &&
+      Array.from(cab.stripes).every(hex)), 'Invalid stripes for ' + id)
+    check(cab.camo === undefined || (Array.isArray(cab.camo) && cab.camo.length === 3 &&
+      Array.from(cab.camo).every(hex) && !cab.stripes), 'Invalid camo for ' + id)
+    check(cab.tagline === undefined || (label(cab.tagline) && cab.tagline.length <= 24), 'Invalid tagline for ' + id)
+    check(label(cab.roofSign) && /^([A-Z0-9]{1,6}|!)$/.test(cab.roofSign), 'Invalid roof sign for ' + id)
     check(Array.isArray(cab.decals) && cab.decals.length === 2 &&
       Array.from(cab.decals).every(d => decalStyles.includes(d)), 'Invalid decals for ' + id)
     unique(cab.decals, d => d)
@@ -289,9 +307,10 @@ export function validatePassengerModels(table = passengerModels) {
   const sets = {
     florence: ['Prospector', 'Tourist', 'Business'],
     lasVegas: ['Showgirl', 'Crooner', 'HighRoller'],
-    tokyo: ['Gamer', 'Salaryman', 'Madam']
+    tokyo: ['Gamer', 'Salaryman', 'Madam'],
+    sanFrancisco: ['Business', 'Crooner', 'Tourist']
   }
-  sets.kiteBay = Object.values(sets).flat()
+  sets.kiteBay = [...sets.florence, ...sets.lasVegas, ...sets.tokyo]
   for (const { id, passengers } of maps) {
     for (const { persona } of passengers)
       check(sets[id]?.includes(table?.[id]?.[persona]), 'Invalid passenger model for ' + id + '.' + persona)

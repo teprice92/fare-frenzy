@@ -5,16 +5,17 @@ import { drivers, maps, cabModels, passengerModels, validatePassengerModels, val
 test('each driver has a distinct cab, livery, direction and six original takes', () => {
   assert.deepEqual(Object.fromEntries(drivers.map(d => [d.id, d.cab.model])), {
     pippa: 'Yellow', bram: 'Cruiser', tansy: '4x4', orris: 'Kei',
-    velva: 'Convertible', kip: 'Van', nori: 'Hatch', suzu: 'EV'
+    velva: 'Convertible', kip: 'Van', nori: 'Hatch', suzu: 'EV',
+    taylor: 'Convertible', marshall: '4x4'
   })
   assert.equal(new Set(cabModels).size, 12)
-  assert.equal(new Set(drivers.map(d => d.direction)).size, 8)
-  assert.equal(new Set(drivers.map(d => d.cab.livery)).size, 8)
+  assert.equal(new Set(drivers.map(d => d.direction)).size, 10)
+  assert.equal(new Set(drivers.map(d => d.cab.livery)).size, 10)
   const lines = drivers.flatMap(d => ['pickup', 'nearMiss', 'shiftEnd'].flatMap(key => {
     assert.equal(d.voice[key].length, 2)
     return d.voice[key].map(line => line.trim().toLowerCase())
   }))
-  assert.equal(new Set(lines).size, 48)
+  assert.equal(new Set(lines).size, 60)
 })
 
 test('driver validation catches unusable production data', () => {

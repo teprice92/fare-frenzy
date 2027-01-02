@@ -129,4 +129,30 @@ Soft low mezzo with even breath. Snap out a short sharp warning and let a privat
 | `driver-suzu-shift-end` | Meter’s off. One last fold. |
 | `driver-suzu-shift-end-2` | Another crane for the dash. Goodnight. |
 
-8 drivers, 3 moments, 2 takes: **48 clips**.
+### Taylor (`taylor`)
+
+Warm, bright baritone with a grin in every word. Gush over the passenger, gasp like a game-show contestant and sign off like the end of a great date.
+
+| Slot = file name | Line |
+|---|---|
+| `driver-taylor-pickup` | Welcome to the Pride Ride! Glitter’s free. |
+| `driver-taylor-pickup-2` | Hop in! My fiancé says I talk too much. |
+| `driver-taylor-near-miss` | Not the disco ball! |
+| `driver-taylor-near-miss-2` | We have a wedding to get to! |
+| `driver-taylor-shift-end` | That’s a wrap. Marshall, start the ramen! |
+| `driver-taylor-shift-end-2` | Home to Florence. Home to him. |
+
+### Marshall (`marshall`)
+
+Low, dry and unhurried, with one eyebrow raised. Deadpan the pickup, allow one startled yelp and let real fondness slip out at the end.
+
+| Slot = file name | Line |
+|---|---|
+| `driver-marshall-pickup` | Get in. Nobody saw you. |
+| `driver-marshall-pickup-2` | You get the quiet fiancé tonight. |
+| `driver-marshall-near-miss` | Mind the box! |
+| `driver-marshall-near-miss-2` | Taylor can’t hear about that! |
+| `driver-marshall-shift-end` | Lights down. Back in the box. |
+| `driver-marshall-shift-end-2` | Done. My favorite passenger’s waiting up. |
+
+10 drivers, 3 moments, 2 takes: **60 clips**. Taylor's and Marshall's twelve are not recorded: until they are, those two show captions and stay silent. They are real people, so ask Taylor before choosing voices for them, and do not clone either.

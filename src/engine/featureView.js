@@ -51,6 +51,7 @@ export function featureView(city, visual, { light = null, time }) {
   for (const p of city.pits) { if (p.look === 'pool' || p.look === 'sand') continue; const edge = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.5)); for (let k = 0; k < n; k++) { const f = (t, o) => { const x = ax + ((bx - ax) * t) / n + (az === bz ? 0 : o), z = az + ((bz - az) * t) / n + (az === bz ? o : 0); return [x, city.height(x, z) + 0.05, z]; }, s = az === bz ? (az === p.z0 ? -1 : 1) : ax === p.x0 ? -1 : 1, x = ax + ((bx - ax) * (k + 0.5)) / n, z = az + ((bz - az) * (k + 0.5)) / n; if (city.drop(p, clamp(x, p.x0 + 0.1, p.x1 - 0.1), clamp(z, p.z0 + 0.1, p.z1 - 0.1)) < 0.6) continue; paint.add(f(k, 0), f(k + 1, 0), f(k + 1, s * 1.1), f(k, s * 1.1), C(p.look === 'stone' ? (k % 2 ? '#d8d2c4' : '#bfb8aa') : k % 2 ? YELLOW : '#22252c')); } }; edge(p.x0, p.z0, p.x1, p.z0); edge(p.x0, p.z1, p.x1, p.z1); edge(p.x0, p.z0, p.x0, p.z1); edge(p.x1, p.z0, p.x1, p.z1); }
 
   for (const o of city.slabs) {
+    if (o.look === 'bridge' || o.look === 'headland') continue;      // bayView.js
     const w = o.x1 - o.x0, d = o.z1 - o.z0, top = (x0, x1, z0, z1, c, up = 0.03) => paint.add([x0, o.y1 + up, z0], [x0, o.y1 + up, z1], [x1, o.y1 + up, z1], [x1, o.y1 + up, z0], C(c));
     if (o.look === 'garage') { block(o, o.y0, o.y1, night ? '#5d6078' : '#b9b7ae'); for (let y = o.y1 - 1.5; y > o.y0 + 1.6; y -= 4) block(o, y - 1.5, y, night ? '#1c2030' : '#4a4d55', 0.06); if (night) glow.rim(o, o.y1 - 0.3, 0.3, hot('#4fd8ff', 1.5), SWEEP); }
     else if (o.look === 'deck') { block(o, o.y0, o.y1, night ? '#6a6d86' : '#c3c0b6'); for (const [a, b, c, e] of w > d ? [[o.x0, o.x1, o.z0, o.z0 + 0.3], [o.x0, o.x1, o.z1 - 0.3, o.z1]] : [[o.x0, o.x0 + 0.3, o.z0, o.z1], [o.x1 - 0.3, o.x1, o.z0, o.z1]]) { block({ x0: a, x1: b, z0: c, z1: e }, o.y1, o.y1 + 0.35, ORANGE); glow.line([a, o.y0, c], [w > d ? b : a, o.y0, w > d ? c : e], 0.4, hot(ORANGE, 2), night ? SWEEP : STEADY); } }
@@ -69,7 +70,7 @@ export function featureView(city, visual, { light = null, time }) {
       // Spoil, pipes and a hut on the free side.
       for (let k = 0; k < 5; k++) { const [px, , pz] = at(-7 - k * 1.4, 0, 8 - k * 4), r = 1.6 + hash('spoil', k) * 1.4; solid.push(tint(new THREE.IcosahedronGeometry(r, 1).scale(1.4, 0.7, 1.2).translate(px, city.height(px, pz) + r * 0.2, pz), night ? '#5a464a' : '#a4754c')); }
       const fence = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 3)); for (let k = 0; k < n; k++) { const m = [(ax + ((bx - ax) * (k + 0.5)) / n), (az + ((bz - az) * (k + 0.5)) / n)], h = city.height(...m); solid.push(box(ax === bx ? 0.14 : (L / n) * 0.9, 0.4, ax === bx ? (L / n) * 0.9 : 0.14, m[0], h + 0.9, m[1], k % 2 ? ORANGE : WHITE), box(0.12, 1.1, 0.12, m[0], h + 0.55, m[1], STEEL)); } }, o = 4; if (pit.exit.axis === 'x') { fence(pit.x0 - o, pit.z0 - o, pit.x0 - o, pit.z1 + o); } else fence(pit.x0, pit.z0 - o, pit.x1, pit.z0 - o);
-    } else {
+    } else if (w.kind === 'pier') {
       for (let x = w.x0 + 18; x < w.x1; x += 9) for (const z of [w.z0 + 1, w.z1 - 1]) bar([x, -9, z], [x, w.y + 0.2, z], 0.55, '#6d4b33');
       for (const z of [w.z0 + 0.3, w.z1 - 0.3]) { for (let x = w.x0 + 16; x < w.x1; x += 4) { bar([x, w.y + 0.2, z], [x, w.y + 1.4, z], 0.09, WHITE); if (Math.round((x - w.x0) / 4) % 4 === 0) { bar([x, w.y + 0.2, z], [x, w.y + 5.6, z], 0.12, WHITE); solid.push(tint(new THREE.SphereGeometry(0.42, 8, 6).translate(x, w.y + 5.8, z), '#fff1b8')); } } bar([w.x0 + 16, w.y + 1.4, z], [w.x1, w.y + 1.4, z], 0.08, WHITE); }
     }
@@ -80,9 +81,9 @@ export function featureView(city, visual, { light = null, time }) {
   for (const j of city.jumps) {
     const { x, z, dx, dz, width } = j, at = (u, v, up) => { const px = x + dx * u - dz * v, pz = z + dz * u + dx * v; return [px, city.support(px, pz, city.height(px, pz)) + up, pz]; }, W = width / 2;
     for (let k = 0; k < 3; k++) { const u = -4 - k * 4.5; for (const s of [-1, 1]) paint.add(at(u, 0, 0.07), at(u - 1.7, 0, 0.07), at(u - 1.7 - W * 0.55, s * W * 0.7, 0.07), at(u - W * 0.55, s * W * 0.7, 0.07), C(k % 2 ? WHITE : ORANGE)); }
-    for (let k = 0; k < 4; k++) for (const s of [-1, 1]) cones.push([...at(-k * 4.5, s * (W + 0.9 + k * 0.45), 0)]);
+    if (!j.hill) for (let k = 0; k < 4; k++) for (const s of [-1, 1]) cones.push([...at(-k * 4.5, s * (W + 0.9 + k * 0.45), 0)]);
     light?.add(x - dx * 6, z - dz * 6, 14, C(ORANGE), 1.1); if (!j.name) continue;
-    const w = W + 2.2, y = Math.max(at(-2, -w, 0)[1], at(-2, w, 0)[1]), foot = (s) => at(-2, s * w, 0), hi = y + 9.4, lo = y + 6.9, p = (s, up) => { const f = at(-2, s, 0); return [f[0], up, f[2]]; };
+    const { u: gu, v: gv, half: w } = j.gate || { u: -2, v: 0, half: W + 2.2 }, y = Math.max(at(gu, gv - w, 0)[1], at(gu, gv + w, 0)[1]), foot = (s) => at(gu, gv + s * w, 0), hi = y + 9.4, lo = y + 6.9, p = (s, up) => { const f = at(gu, gv + s, 0); return [f[0], up, f[2]]; };
     for (const s of [-1, 1]) { const f = foot(s); bar([f[0], f[1] - 0.5, f[2]], [f[0], hi + 0.3, f[2]], 0.24, k2(s)); for (let n = 0; n < 4; n++) bar([f[0], y + 1 + n * 2, f[2]], [f[0], y + 1.8 + n * 2, f[2]], 0.28, WHITE); }
     // Front reads right for the driver; the back is the same board the other way round.
     const [v0, v1] = sign.uv(j.name), face = (a, b, off) => { const o = [-dx * off, 0, -dz * off], P = (s, up) => p(s, up).map((n, i) => n + o[i]); for (const [s, t, u, v] of [[a, lo, 0, v0], [b, lo, 1, v0], [b, hi, 1, v1], [a, lo, 0, v0], [b, hi, 1, v1], [a, hi, 0, v1]]) { cloth.p.push(...P(s, t)); cloth.uv.push(u, v); } }; face(-w, w, 0.12); face(w, -w, -0.12);

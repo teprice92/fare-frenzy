@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { box, merge, tint } from './geo.js';
 import { colorOf, KINDS } from './landmarkKinds.js';
+import { BAY } from './landmarkBay.js';
 import { MORE } from './landmarkMore.js';
 import { hash } from './look.js';
 import { BULBS, PULSE, STEADY, SWEEP, Tubes, water } from './neon.js';
@@ -94,6 +95,8 @@ class Kit {
   }
   /** A round fir, palm or shrub, for forecourts. */
   palm(x, z, s = 1) { this.cyl(0.18 * s, 0.32 * s, 7 * s, x, 0, z, '#9a7c58', 6); for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; this.add(tint(new THREE.BoxGeometry(0.6 * s, 0.08, 2.8 * s).translate(0, 0, 1.4 * s).rotateX(0.42).rotateY(a).translate(x, 7 * s, z), k % 2 ? '#4f9a45' : '#458c40')); } return this; }
+  /** A clock face on side q of a tower, its middle at height y, `out` from the tower's axis. */
+  clock(q, y, r, out, x = 0, z = 0) { clock(this, q, y, r, out, x, z); return this; }
   shrub(x, z, r = 1.2, c = '#4f8a4a') { return this.add(tint(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.8, 1).translate(x, r * 0.5, z), c)); }
 
   group() {
@@ -292,6 +295,7 @@ const BUILD = {
     k.sign(k.name, 6.4, 20, 3.2, 13.5, { back: P, frame: '#fff8ea', mode: STEADY, t: 0.3 }); for (const [x, z, c] of [[-9, 9.6, '#f0a63a'], [9, 9.6, '#4ecdc4']]) k.cyl(2.2, 2.2, 4, x, 9, z, c, 16).cyl(2.7, 2.7, 0.5, x, 9, z, '#fff8ea', 16).cyl(2.7, 2.7, 0.5, x, 13, z, '#fff8ea', 16);
   },
   ...MORE,
+  ...BAY,
 };
 
 /** A clock face on side q of a tower. */
@@ -321,7 +325,7 @@ export function landmarkView(city, { light = null, time, haze, still = false }) 
     },
   };
   for (const h of city.heroes) {
-    const k = new Kit(ctx, h), [w, l] = KINDS[h.kind].size, deep = h.y - h.low; BUILD[h.kind](k); if (deep > 0.25) k.box(w, deep + 1.5, l, 0, -deep - 1.5, 0, night ? '#4c4663' : city.theme === 'coast' ? '#b9ab94' : '#cbb294');
+    const k = new Kit(ctx, h), [w, l] = KINDS[h.kind].size, deep = h.y - h.low; BUILD[h.kind](k); if (deep > 0.25) k.box(w, deep + 1.5, l, 0, -deep - 1.5, 0, night ? '#4c4663' : city.sea ? '#b9ab94' : '#cbb294');
     const g = k.group(); g.position.set(h.x, h.y + 0.02, h.z); g.rotation.y = (h.turn * Math.PI) / 2; group.add(g); moving.push(...k.moving);
   }
   ctx.lettering.map = words.texture(); for (const f of ctx.late) f(); for (const f of moving) f(0);

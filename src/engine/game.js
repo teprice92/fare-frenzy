@@ -87,7 +87,7 @@ export class Game {
     const { view, sim, env, actors, arrow, hud } = next, s = this.scene, look = view.visual, haze = new THREE.Color(look.fog);
     Object.assign(this, { content: map, sim, city: sim.city, cityView: view, env, actors, arrow, hud, bot: new Bot(sim), prev: null });
     s.fog.color.copy(haze); this.air.color.copy(haze).lerp(new THREE.Color('#ffffff'), 0.5); this.air.groundColor.set(look.sidewalk).multiplyScalar(0.75); this.sun.color.set(look.sun);
-    const { night = false, air = 1.7, sun: sunlight = 2.9, haze: [from, to] = [220, 1350] } = THEMES[sim.city.theme]; this.air.intensity = air; this.sun.intensity = sunlight; s.fog.near = from; s.fog.far = to; this.setNight(night);
+    const { night = false, air = 1.7, sun: sunlight = 2.9, haze: [from, to] = [220, 1350] } = THEMES[sim.city.theme]; this.sunFrom = THEMES[sim.city.theme].glow ? view.sunDir.value.clone().multiplyScalar(SUN.length()) : SUN; this.air.intensity = air; this.sun.intensity = sunlight; s.fog.near = from; s.fog.far = to; this.setNight(night);
     if (night) { this.air.color.set('#8f93e0').lerp(haze, 0.35); this.air.groundColor.set('#5a4a86'); }
     s.environment = env.texture; s.add(view.group, arrow.group); this.chase.reset(); this.audio.scene(map.id, this.state !== 'drive'); return true;
   }
@@ -196,7 +196,7 @@ export class Game {
     this.park(); this.spray();
   }
   /** One picture per map. Click one, or left and right on the row. */
-  mapRow(maps, sel) { return `<div class="maps${sel ? ' sel' : ''}${maps.length > 3 ? ' many' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
+  mapRow(maps, sel) { return `<div class="maps${sel ? ' sel' : ''}${maps.length > 3 ? ' many' : ''}" role="group" aria-label="Map">${maps.map((m) => `<button data-map="${m.id}" aria-pressed="${m === this.content}" style="flex-grow:${Math.max(7, m.city.name.length)}">${mapCard(m)}<span>${m.city.name}</span></button>`).join('')}</div>`; }
   /** What each ring colour pays, cheapest first. */
   classes() { const { tiers, quote } = this.content; return `<ul class="classes" aria-label="Ring colours and lowest fares">${tiers.map((t) => `<li style="--k:${t.color}">${dollars(quote(t.minMeters).baseCents)}+</li>`).join('')}</ul>`; }
   pause(on) { if (on && this.state === 'drive') { this.state = 'pause'; this.input.release(); } else if (!on && this.state === 'pause') this.state = 'drive'; else return; this.menu(); }
@@ -255,7 +255,7 @@ export class Game {
     else if (e.type === 'rescued') this.chase.reset();
     if (!on) return;
     if (e.type === 'hop' || e.type === 'boost') audio.play(e.type);
-    else if (e.type === 'honk') this.honk(e.car);
+    else if (e.type === 'honk' || e.type === 'bell') this.honk(e.car);
     else if (e.type === 'near') { audio.play('near-miss', 1, this.where(e.car)); if (!e.over) this.honk(e.car, 0.15); this.cabin.jolt('fear', 0.5); if (this.quips.near(this.time)) this.yelled = this.time; }
     else if (e.type === 'boarding') { audio.ready(e.fare.stops.map((o) => o.rider)); const { rider } = e.fare; audio.say(rider, 'pickup'); if (rider.voice?.pickup) hud.say(rider.name, rider.voice.pickup); }
     else if (e.type === 'stunt') { hud.call(e.label, e.cents ? `+${cash(e.cents)}${e.aboard > 1 ? ` for ${e.aboard} riders` : ''}` : '+boost', e.kind); if (e.cents) { audio.combo(e.combo); audio.play('tip'); } this.cabin.jolt('joy', 0.8); }
@@ -272,7 +272,7 @@ export class Game {
   /** Where another car is, to the ear: which side of the picture, and how far. */
   where(c) { const e = this.chase.cam.matrixWorld.elements, dx = c.x - e[12], dz = c.z - e[14], d = Math.hypot(dx, dz) || 1; return { pan: ((dx * e[0] + dz * e[2]) / d) * 0.8, far: clamp((d - 8) / 70, 0, 0.95) }; }
   /** @param after seconds: people take a moment to reach for the horn */
-  honk(c, after = 0) { if (this.time < (this.honkAt || 0)) return; this.honkAt = this.time + 1.1; setTimeout(() => { if (this.state === 'drive') this.audio.play(c.id % 3 ? 'horn-1' : 'horn-2', 1, { ...this.where(c), rate: 0.88 + (c.id % 7) * 0.04 }); }, after * 1000); }
+  honk(c, after = 0) { if (this.time < (this.honkAt || 0)) return; if (c.track) { this.honkAt = this.time + 0.9; this.audio.play('cable-bell', 1, this.where(c)); return; } this.honkAt = this.time + 1.1; setTimeout(() => { if (this.state === 'drive') this.audio.play(c.id % 3 ? 'horn-1' : 'horn-2', 1, { ...this.where(c), rate: 0.88 + (c.id % 7) * 0.04 }); }, after * 1000); }
 
   draw(dt, inp) {
     const { sim, city, fx, cab } = this, { car, shift } = sim, a = clamp(this.acc / DT, 0, 1), q = this.prev || car, p = this.pose, near = Math.hypot(q.x - car.x, q.z - car.z) < 4, drive = this.state === 'drive';
@@ -301,7 +301,7 @@ export class Game {
     const cam = this.chase.cam, w = innerWidth, h = innerHeight, side = this.idle && w > 900 ? 0.22 : 0;
     if (side) cam.setViewOffset(w, h, -w * side, 0, w, h); else if (cam.view?.enabled) cam.clearViewOffset();
     const light = this.sun, gx = Math.round(p.x / 4) * 4, gz = Math.round(p.z / 4) * 4;
-    light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(SUN);
+    light.target.position.set(gx + s * 30, p.y, gz + c * 30); light.position.copy(light.target.position).add(this.sunFrom);
     if (this.night) {
       const { beam, near } = this.night; beam.position.set(p.x - s * 1, p.y + 4.6, p.z - c * 1); beam.target.position.set(p.x + s * 19, p.y, p.z + c * 19);   // higher than real lamps, or the road would only catch a graze
 

@@ -20,6 +20,8 @@ function palm() {
 /** Made-up trades and slogans: no real brands. */
 const SHOPS = ['NOODLE BAR', 'BOOK NOOK', 'LAUNDROMAT', 'FRESH FISH', 'KITE SHOP', 'DONUTS', 'BARBER', 'OLD RECORDS', 'REPAIRS', 'FLOWERS', 'HARDWARE', 'HOT SLICES', 'COFFEE', 'TAILOR', 'JOKE SHOP', 'PHARMACY', 'DELI', 'BAKERY', 'BICYCLES', 'PET SUPPLY'];
 const ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['HOLD ON', 'TO YOUR HAT'], ['EAT MORE', 'NOODLES']];
+const BAY_SHOPS = ['SOURDOUGH', 'BOOK NOOK', 'LAUNDROMAT', 'CRAB SHACK', 'KITE SHOP', 'DIM SUM', 'BARBER', 'OLD RECORDS', 'BIKE REPAIRS', 'FLOWERS', 'HARDWARE', 'HOT SLICES', 'COFFEE', 'TAILOR', 'JOKE SHOP', 'PHARMACY', 'BURRITOS', 'BAKERY', 'BRAKE PADS', 'POSTERS'];
+const BAY_ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['BRAKES?', 'CHECKED TODAY'], ['IT IS ALL', 'UPHILL']];
 const DESERT_SHOPS = ['FEED & SEED', 'SADDLERY', 'COLD DRINKS', 'TAMALES', 'TURQUOISE', 'BOOTS & HATS', 'BARBER', 'OLD RECORDS', 'REPAIRS', 'CACTUS JELLY', 'HARDWARE', 'DRY GOODS', 'COFFEE', 'POTTERY', 'ICE HOUSE', 'PHARMACY', 'ANTIQUES', 'BAKERY', 'ASSAY OFFICE', 'ROCK SHOP'];
 const DESERT_ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['HOLD ON', 'TO YOUR HAT'], ['BUT IT IS', 'A DRY HEAT']];
 
@@ -32,7 +34,7 @@ const TOKYO_ADS = [['LATE AGAIN?', 'TAKE A CAB'], ['MIND THE', 'PUDDLES'], ['LAS
 export class Street {
   /** @param light the LightMap of a night map, else nothing */
   constructor(city, visual, light) {
-    this.city = city; this.v = visual; this.group = new THREE.Group(); this.half = city.X[0].width / 2; this.desert = city.theme === 'desert'; this.night = !!THEMES[city.theme].night; this.dense = city.theme === 'tokyo'; this.light = light; this.open = this.desert || this.night; this.patch = this.open ? 300 : 400; this.far = []; this.names = this.dense ? TOKYO_SHOPS : this.desert ? DESERT_SHOPS : this.night ? NEON_SHOPS : SHOPS;
+    this.city = city; this.v = visual; this.group = new THREE.Group(); this.half = city.X[0].width / 2; this.desert = city.theme === 'desert'; this.night = !!THEMES[city.theme].night; this.dense = city.theme === 'tokyo'; this.light = light; this.open = this.desert || this.night; this.patch = this.open ? 300 : 400; this.far = []; this.names = this.dense ? TOKYO_SHOPS : this.desert ? DESERT_SHOPS : this.night ? NEON_SHOPS : city.theme === 'bay' ? BAY_SHOPS : SHOPS;
     this.lit = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     if (this.night) { light.light(this.lit, 7, false); light.light(this.flat); }
     this.trim(); this.shops(); this.furniture(); this.signals();
@@ -64,7 +66,7 @@ export class Street {
     const W = 1024, H = 2048, cv = document.createElement('canvas'), g = cv.getContext('2d'), v = this.v; cv.width = W; cv.height = H; g.textAlign = 'center'; g.textBaseline = 'middle';
     const write = (text, x, y, max, size) => { do g.font = `800 ${size -= 2}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`; while (g.measureText(text).width > max); g.fillText(text, x, y); };
     g.fillStyle = '#fff'; this.names.forEach((t, k) => write(t, 256 + (k % 2) * 512, 48 + Math.floor(k / 2) * 96, 480, 92));
-    const ads = [...(this.dense ? TOKYO_ADS : this.desert ? DESERT_ADS : this.night ? NEON_ADS : ADS), ...(this.city.def.destinations || []).slice(0, 5).map((d) => { const w = d.name.split(' '), last = w.pop(); return [w.join(' ') || 'VISIT', last]; })].slice(0, 8);
+    const ads = [...(this.dense ? TOKYO_ADS : this.desert ? DESERT_ADS : this.night ? NEON_ADS : this.city.theme === 'bay' ? BAY_ADS : ADS), ...(this.city.def.destinations || []).slice(0, 5).map((d) => { const w = d.name.split(' '), last = w.pop(); return [w.join(' ') || 'VISIT', last]; })].slice(0, 8);
     ads.forEach(([a, b], k) => {
       const x = (k % 2) * 512, y = 1024 + Math.floor(k / 2) * 256, back = v.signPalette[k % v.signPalette.length]; g.fillStyle = back; g.fillRect(x, y, 512, 256);
       g.save(); g.beginPath(); g.rect(x, y, 512, 256); g.clip(); g.globalAlpha = 0.22; g.fillStyle = '#fff'; g.beginPath(); if (k % 3 === 0) g.arc(x + 400, y + 70, 150, 0, 7); else if (k % 3 === 1) { g.moveTo(x, y + 256); g.lineTo(x + 300, y); g.lineTo(x + 420, y); g.lineTo(x + 120, y + 256); } else g.rect(x, y + 170, 512, 86); g.fill(); g.restore();

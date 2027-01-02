@@ -64,6 +64,7 @@ export const RECIPES = {
   'near-miss': { make: (r) => [rush(secs(0.5, r), r, 0, 0.5, 1, (u) => 1900 - 1300 * u, 1.8, 1, swell(0.4))] },
   'horn-1': { make: (r) => { const o = secs(0.5, r); reed(o, r, 0, 415, 0.46, 0.4, 10); reed(o, r, 0, 523, 0.46, 0.36, 10); return [o]; } },
   'horn-2': { make: (r) => { const o = secs(0.75, r); for (const a of [0, 0.22]) { reed(o, r, a, 330, a ? 0.48 : 0.15, 0.4, 8); reed(o, r, a, 392, a ? 0.48 : 0.15, 0.36, 8); } return [o]; } },
+  'cable-bell': { make: (r) => { const o = secs(1.1, r); [0, 0.15, 0.3, 0.52].forEach((a, k) => bell(o, r, a, k % 2 ? 1046 : 1109, k === 3 ? 0.55 : 0.3, 0.42, [[1, 1], [2.4, 0.5], [3.9, 0.25]])); return [o]; } },
   tick: { make: (r) => { const o = secs(0.12, r); bell(o, r, 0, 1250, 0.1, 0.8, [[1, 1], [2.6, 0.4]]); return [o]; } },
   'shift-over': { make: (r) => { const o = secs(2.2, r); for (const a of [0, 0.24, 0.48]) bell(o, r, a, 880, a > 0.4 ? 1.7 : 0.6, 0.5); return [o]; } },
   'rank-up': { make: (r) => { const o = secs(2.2, r); [784, 988, 1175, 1568, 1976].forEach((f, k) => bell(o, r, k * 0.11, f, k === 4 ? 1.7 : 0.8, 0.34)); return [o]; } },

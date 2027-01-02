@@ -12,6 +12,9 @@ export const driverSlot = (id, cue, take = 0) => `driver-${id}-${CUES[cue]}${tak
 export const personaOf = (who) => (PERSONAS.includes(who?.persona) ? who.persona : BY_TIER[who?.tier] || 'regular');
 export const mapSlot = (id) => String(id ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/** Cities without music or street noise of their own yet play the nearest thing there is. */
+export const BORROWED = { sanfrancisco: 'kitebay' };
+
 /** Loops get their join baked in, in seconds of crossfade. Music is joined while it plays (music.js). */
 const JOIN = [[/^engine-/, 0.12], [/^(tyre|boost|wind)/, 0.3], [/^ambience-/, 1.5]];
 const joinOf = (slot) => JOIN.find(([re]) => re.test(slot))?.[1] || 0;
@@ -41,6 +44,8 @@ export class Bank {
   /** The recorded takes of a slot. */
   takes(slot) { return [slot, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${slot}-${n}`)].filter((s) => this.clips[s]); }
   has(slot) { return !!this.clips[slot]; }
+  /** `music` or `ambience` for a city: its own, or while nobody has recorded that, the one it borrows. Ask once the index is in. */
+  cityClip(kind, id) { const own = `${kind}-${id}`, other = `${kind}-${BORROWED[id]}`; return !this.clips[own] && Object.hasOwn(BORROWED, id) && this.clips[other] ? other : own; }
   /** Resolves to { buffer, clip } or null. Never rejects. */
   get(slot) {
     if (!this.items.has(slot)) { const it = { done: null }; it.promise = this.load(slot).catch((e) => { console.warn(`[fare-frenzy] sound ${slot} not usable: ${e.message}`); return this.standIn(slot); }).then((r) => (it.done = r)); this.items.set(slot, it); }

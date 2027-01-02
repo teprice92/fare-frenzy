@@ -387,6 +387,33 @@
     ]
    }
   },
+  "driver-marshall": {
+   "file": "driver-marshall.glb.b64.txt",
+   "height": 1.97,
+   "hip": 0.92,
+   "ends": {
+    "handL": [
+     0.543,
+     0.965,
+     -0.028
+    ],
+    "footL": [
+     0.217,
+     0.172,
+     -0.034
+    ],
+    "handR": [
+     -0.547,
+     0.956,
+     -0.029
+    ],
+    "footR": [
+     -0.21,
+     0.162,
+     0.054
+    ]
+   }
+  },
   "driver-nori": {
    "file": "driver-nori.glb.b64.txt",
    "height": 1.98,
@@ -519,6 +546,33 @@
      -0.215,
      0.162,
      0.06
+    ]
+   }
+  },
+  "driver-taylor": {
+   "file": "driver-taylor.glb.b64.txt",
+   "height": 1.97,
+   "hip": 0.92,
+   "ends": {
+    "handL": [
+     0.543,
+     0.97,
+     -0.005
+    ],
+    "footL": [
+     0.217,
+     0.172,
+     -0.032
+    ],
+    "handR": [
+     -0.547,
+     0.958,
+     -0.002
+    ],
+    "footR": [
+     -0.214,
+     0.162,
+     0.051
     ]
    }
   },

@@ -17,6 +17,14 @@ export const STYLES = {
     g.tail = [0, 1, 2].map((k) => { const m = plate([[0, 0], [0.26, 0.14], [0.26, -0.14], [0, 0], [-0.26, 0.14], [-0.26, -0.14]], 0.08, k % 2 ? color : '#ff5d8f'); m.position.z = -1.1 - k * 0.38; g.add(m); return m; });
     g.scale.setScalar(0.8); return g;
   },
+  /** A street sign cut to a point, and the brass bell of a cable car that swings behind it. */
+  cablecar(color) {
+    const g = new THREE.Group(), trim = (m, y = 0) => { m.userData.trim = true; m.position.y = y; g.add(m); return m; }; g.outline = true;
+    g.add(plate([[0, 1.35], [0.85, 0.35], [0.42, 0.35], [0.42, -0.95], [-0.42, -0.95], [-0.42, 0.35], [-0.85, 0.35]], 0.16, color));
+    trim(plate([[0, 1.08], [0.55, 0.47], [0.3, 0.47], [0.3, -0.83], [-0.3, -0.83], [-0.3, 0.47], [-0.55, 0.47]], 0.24, '#a5302a')); trim(plate([[0, 0.8], [0.26, 0.5], [0.09, 0.5], [0.09, -0.7], [-0.09, -0.7], [-0.09, 0.5], [-0.26, 0.5]], 0.32, '#fff3dc'));
+    const bell = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.52], [0.16, 0.5], [0.24, 0.3], [0.28, 0.08], [0.42, -0.06], [0.4, -0.12], [0, -0.1]].map(([r, y]) => new THREE.Vector2(r, y)), 16), new THREE.MeshLambertMaterial({ color: '#ffd45a', emissive: '#b97a12', emissiveIntensity: 0.6, side: THREE.DoubleSide })); bell.position.y = -1.5; g.add(bell); g.tail = [bell];
+    for (const m of g.children) m.position.y += 0.3; g.scale.setScalar(0.72); return g;
+  },
 };
 /** A dark edge round a built-in arrow, so it reads against pale sky and bright buildings alike. */
 function rim(geometry) {

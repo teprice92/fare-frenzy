@@ -1,5 +1,5 @@
 // How long a shift lasts and who earns what, without a screen: seeded shifts on every map with drivers of four skills.
-//   node tools/sim-economy.mjs [--seeds 5] [--cap 600] [--root .] [--json out.json] [--clock 60]
+//   node tools/sim-economy.mjs [--seeds 5] [--cap 600] [--root .] [--json out.json] [--clock 60] [--map sanFrancisco]
 // --root points at another checkout, to compare versions. A shift still running at the cap is stopped and counted as "capped".
 // --clock starts the shift with other than the rules' seconds. The routes driven don't depend on the clock, so one long run (--clock 9999 --json) can be replayed against any set of numbers.
 // The drivers are the game's own bot held back in ways people are: slower, later to react, now and then missing a corner. They are models, not measurements of people.
@@ -74,7 +74,9 @@ export function report(runs) {
 if (!isMainThread && workerData?.root) await work(workerData);
 else if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = resolve(arg('root', '.')), seeds = +arg('seeds', 5), cap = +arg('cap', 600), clock = +arg('clock', 0) || undefined, n = Math.max(1, availableParallelism() - 1), jobs = [];
-  for (let map = 0; map < 4; map++) for (const skill of Object.keys(SKILLS)) for (let seed = 1; seed <= seeds; seed++) jobs.push({ map, skill, seed });
+  const ids = (await (await import(pathToFileURL(resolve(root, 'src/engine/content.js')).href)).loadMaps()).map((m) => m.id), only = arg('map');
+  if (only && !ids.includes(only)) throw new Error(`no map ${only}: ${ids.join(', ')}`);
+  for (let map = 0; map < ids.length; map++) if (!only || ids[map] === only) for (const skill of Object.keys(SKILLS)) for (let seed = 1; seed <= seeds; seed++) jobs.push({ map, skill, seed });
   const runs = [], t = Date.now();
   await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: { root, cap, clock, jobs: jobs.filter((_, i) => i % n === k) } }); w.on('message', (r) => runs.push(r)); w.on('error', no); w.on('exit', ok); })));
   runs.sort((a, b) => a.map.localeCompare(b.map) || a.skill.localeCompare(b.skill) || a.seed - b.seed);

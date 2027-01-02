@@ -2,8 +2,10 @@
 // Metres, nose +z, left +x, tyres on y = 0. The seats in cabin.js are fixed, so every shape leaves room for them: roof above 1.42, screen base past z = 1.
 import * as THREE from 'three';
 import { box, merge, tint } from './geo.js';
-import { emblem, INK, light, sideArt, signArt } from './livery.js';
+import { emblem, flagArt, INK, light, sideArt, signArt } from './livery.js';
 import { solo } from './motifs.js';
+import { mirrorBall } from './pride.js';
+import { camoCoat, lookout, readout } from './stealth.js';
 import { clamp, lerp } from './util.js';
 
 /** base: where the glasshouse meets the body, back and front. roof: where the roof starts and ends. axle: rear and front. lamps: shape of the headlamps. */
@@ -55,6 +57,12 @@ function shell(s) {
   const deck = (list) => { let last = null; for (const z of list) { const { w, top } = section(s, z), n = 9, at = out.row(Array.from({ length: n }, (_, i) => { const u = (i / (n - 1)) * 2 - 1; return [u * (w - 0.1), top + 0.035 * (1 - u * u) + (Math.abs(u) < 0.45 && z > zf ? 0.016 : 0), z]; })); if (last !== null) out.join(last, at, n); last = at; } };
   deck(zs.filter((z) => z >= zf)); if (!s.bed) deck(zs.filter((z) => z <= zr));
   for (const z of [zs[0], zs.at(-1)]) { const { w, low, top } = section(s, z), rows = [low, (low + top) / 2, top - 0.07, top, top + 0.03].map((y, i) => out.row([-1, -0.5, 0, 0.5, 1].map((u) => [u * w * (i > 2 ? 0.9 : bulge(y, s)), y - (i === 4 ? 0.034 * u * u : 0), z + Math.sign(z) * 0.02 * (1 - u * u)]))); for (let i = 1; i < rows.length; i++) out.join(rows[i - 1], rows[i], 5); }
+  return out.geometry;
+}
+/** The flag over bonnet and boot, a few millimetres up. */
+function runner(s) {
+  const zs = stations(s), out = new Sheet(), [zr, zf] = s.base;
+  for (const list of [zs.filter((z) => z >= zf), s.bed ? [] : zs.filter((z) => z <= zr)]) { let last = null; for (const z of list) { const { w, top } = section(s, z), n = 13, at = out.row(Array.from({ length: n }, (_, i) => { const u = ((i / (n - 1)) * 2 - 1) * 0.8; return [u * (w - 0.1), top + 0.035 * (1 - u * u) + (Math.abs(u) < 0.5 && z > zf ? 0.016 : 0) + 0.008, z]; }), Array.from({ length: n }, (_, i) => [i / (n - 1), 0.5])); if (last !== null) out.join(last, at, n); last = at; } }
   return out.geometry;
 }
 /** A copy of both flanks a few millimetres out, to carry the decals. The picture runs nose-first on both sides. */
@@ -127,10 +135,12 @@ export function cutout(name, size, deep, color) {
 }
 /** The lit sign: a box with the driver's word front and back, and the first motif standing at both ends. `y` is the roof under it; `deep` front to back. */
 export function roofSign(cab, y, z, width = 1.0, deep = 0.16) {
+  if (cab.camo) return lookout(cab, y, z);
   const g = new THREE.Group(), art = signArt(cab), tall = width * 0.3, lit = new THREE.MeshBasicMaterial({ map: art }), side = new THREE.Mesh(merge([
     box(width + 0.05, tall + 0.05, deep, 0, tall / 2 + 0.05, 0, cab.secondary), box(width + 0.2, 0.05, deep + 0.1, 0, 0.02, 0, INK),
     ...[-1, 1].map((x) => cutout(cab.decals[0], tall * 1.25, 0.06, cab.accent).scale(-x, 1, 1).translate(x * (width / 2 + 0.05 + tall * 0.62), 0.03, 0))]), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   side.castShadow = true; g.add(side); for (const back of [false, true]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(width, tall), lit); m.position.set(0, tall / 2 + 0.05, (back ? -1 : 1) * (deep / 2 + 0.003)); if (back) m.rotation.y = Math.PI; g.add(m); }
+  if (cab.stripes) { const ball = mirrorBall(cab.stripes, width * 0.2); ball.position.y = tall + 0.07; g.add(ball); }
   g.position.set(0, y, z); return g;
 }
 
@@ -167,14 +177,16 @@ export const scrap = (group) => group.traverse((o) => { if (!o.isMesh) return; o
 export function builtCab(cab) {
   const s = bodyOf(cab.bodyStyle), group = new THREE.Group(), body = new THREE.Group(), F = s.L / 2; group.add(body);
   const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; body.add(m); return m; }, gloss = { roughness: 0.4, metalness: 0, envMapIntensity: 0.6, side: THREE.DoubleSide };
-  const coat = new THREE.MeshStandardMaterial({ ...gloss, color: cab.primary }); add(shell(s), coat);
-  add(merge([...trims(s, cab), ...piece(cab.decals[0], s, cab)]), new THREE.MeshStandardMaterial({ ...gloss, vertexColors: true }));
+  const coat = new THREE.MeshStandardMaterial({ ...gloss, color: cab.primary }); if (cab.camo) camoCoat(coat, cab.camo); add(shell(s), coat);
+  add(merge([...trims(s, cab), ...(cab.camo ? [] : piece(cab.decals[0], s, cab))]), new THREE.MeshStandardMaterial({ ...gloss, vertexColors: true }));
   add(roof(s), new THREE.MeshStandardMaterial({ ...gloss, color: cab.secondary }));
   const lift = s.lift || 0, map = { from: -F, to: F, low: 0.25 + lift, high: 1.05 + lift, sill: 0.42 + lift, belt: s.belt - 0.05, doors: [Math.max(-0.95, s.axle[0] + s.r + 0.12), s.axle[1] - s.r - 0.14], tail: [-F + 0.1, s.axle[0] + 0.32] };
   if (s.axle[0] - s.r + F < 0.75) map.tail = [-F + 0.12, s.axle[0] + 0.3];
   const film = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }; add(flanks(s, map), new THREE.MeshStandardMaterial({ ...gloss, ...film, map: sideArt(cab, map) }), false);
-  const long = s.roof[1] - s.roof[0], back = 0.62 / (long + 0.1); if (!['wave', 'stripe'].includes(cab.decals[0])) add(roof(s, 0.006, 0.31 / (half(s).head + 0.02), [0.04, Math.min(0.6, 0.04 + back)]), new THREE.MeshStandardMaterial({ ...gloss, ...film, map: emblem(cab.decals[0], cab.accent, light(cab.secondary) > 0.4 ? INK : null) }), false);
+  if (cab.stripes) { const flag = flagArt(cab.stripes); add(runner(s), new THREE.MeshStandardMaterial({ ...gloss, ...film, map: flag }), false); }
+  const long = s.roof[1] - s.roof[0], back = 0.62 / (long + 0.1); if (!cab.camo && !['wave', 'stripe'].includes(cab.decals[0])) add(roof(s, 0.006, 0.31 / (half(s).head + 0.02), [0.04, Math.min(0.6, 0.04 + back)]), new THREE.MeshStandardMaterial({ ...gloss, ...film, map: emblem(cab.decals[0], cab.accent, light(cab.secondary) > 0.4 ? INK : null) }), false);
   const pane = add(glass(s), new THREE.MeshStandardMaterial({ color: '#0c1216', transparent: true, opacity: 0.3, depthWrite: false, roughness: 0.28, metalness: 0, envMapIntensity: 1.1, side: THREE.DoubleSide }), false); pane.renderOrder = 1;
-  body.add(roofSign(cab, crown(s, 0, 0.8) - 0.01, s.roof[1] - 0.24, 0.9));
+  body.add(roofSign(cab, crown(s, 0, 0.8) - 0.01, s.roof[1] - (cab.camo ? 0.6 : 0.24), 0.9));
+  if (cab.camo && cab.tagline) { const m = readout(cab, 1, 0.17); m.position.set(0, s.tail - 0.14, -F - 0.05); body.add(m); }
   return { group, body, wheels: wheels(group, s, cab), tail: -F - 0.08, lamps: { tail: tall(s) ? [s.W * 0.78, s.tail - 0.27, 0.16, 0.36] : [s.W * 0.62, s.tail - 0.2], head: [s.W * 0.68, (s.nose + 0.44 + lift) / 2 + 0.06] }, windows: true, shelf: !s.bed, spray: (color) => coat.color.set(color || cab.primary), scrap: () => scrap(group) };
 }

@@ -28,7 +28,7 @@ test('authoring rejects malformed overrides and palette entries', () => {
 
 test('map themes defer model selection to the engine', () => {
   assert.deepEqual(city.arrow, arrowThemes.kiteBay)
-  for (const [map, style] of Object.entries({ florence: 'wood', vegas: 'neon', tokyo: 'tokyo', kiteBay: 'kite' })) {
+  for (const [map, style] of Object.entries({ florence: 'wood', vegas: 'neon', tokyo: 'tokyo', sanFrancisco: 'cablecar', kiteBay: 'kite' })) {
     const arrow = arrowThemes[map]
     assert.equal(arrow.style, style)
     assert.equal(arrow.asset, null)
@@ -61,7 +61,7 @@ for (const { city, passengers } of maps) test(city.name + ' keeps rings distinct
 test('local traffic, sound briefs and performances cover every map and class', () => {
   for (const read of [m => m.traffic.carsPerRoadKm, m => m.city.audio.music.prompt,
     m => m.city.audio.ambience.prompt, m => m.traffic.palette.join()]) {
-    assert.equal(new Set(maps.map(read)).size, 4)
+    assert.equal(new Set(maps.map(read)).size, 5)
   }
   for (const {city, traffic, passengers} of maps) {
     const {titleTheme, music, ambience, stingers, drivingSounds} = city.audio

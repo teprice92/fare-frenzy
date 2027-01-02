@@ -20,5 +20,9 @@ export const passengerModels = {
   tokyo: {
     hurried: 'Salaryman', performer: 'Gamer', observer: 'Madam',
     daredevil: 'Gamer', regular: 'Salaryman'
+  },
+  sanFrancisco: {
+    hurried: 'Business', performer: 'Crooner', observer: 'Tourist',
+    daredevil: 'Tourist', regular: 'Crooner'
   }
 }

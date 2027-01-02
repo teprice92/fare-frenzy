@@ -1,4 +1,5 @@
 // The whole game without a screen. Fixed 1/60 s steps, same inputs and seed give the same run. No Three.js.
+import { Cables } from './cablecars.js';
 import { Car } from './car.js';
 import { City } from './city.js';
 import { Peds } from './peds.js';
@@ -18,6 +19,7 @@ export class Sim {
     this.shift = new Shift(content, rng(seed), { free, clock });
     this.car = new Car(this.spawnPoint(), city);
     this.traffic = new Traffic(city, content.traffic, seed + 7); this.traffic.populate(this.car);
+    this.cables = city.tracks.length ? new Cables(city, this.traffic) : null;
     this.peds = new Peds(city, 90, seed + 5); this.sunk = 0; this.down = 0;
   }
   /** Content `city.spawn`, else a gentle street that leads straight to a short fare, in the right-hand lane. */
@@ -66,7 +68,7 @@ export class Sim {
       if (e.type === 'land' && e.air > (e.hopped ? 1.05 : 0.6) && !this.fallen()) shift.stunt('jump', car, e.air > 1.5 ? 'HUGE AIR' : 'BIG AIR');
     }
     this.pits(events);
-    for (const e of traffic.step(car, DT)) { events.push(e); if (e.type === 'near') shift.stunt('near-miss', car, e.over ? 'LEAPFROG' : 'CLOSE CALL'); else if (e.power >= HARD.hit) shift.crash(); }
+    for (const e of [...traffic.step(car, DT), ...(this.cables?.step(car, DT) ?? [])]) { events.push(e); if (e.type === 'near') shift.stunt('near-miss', car, e.over ? 'LEAPFROG' : 'CLOSE CALL'); else if (e.type === 'hit' && e.power >= HARD.hit) shift.crash(); }
     events.push(...peds.step(car, DT));
     shift.step(car, DT);
     events.push(...shift.events.splice(0));

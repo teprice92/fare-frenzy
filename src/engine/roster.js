@@ -12,6 +12,8 @@ function check(list) {
   for (const d of list) {
     need(d && [d.id, d.name, d.personality, d.bio].every(text), `driver ${d?.id} is missing text`); const { cab } = d;
     need(cab && [cab.primary, cab.secondary, cab.accent].every((c) => HEX.test(c)), `${d.id}'s cab has a bad colour`);
+    need(cab.stripes === undefined || (Array.isArray(cab.stripes) && cab.stripes.length === 6 && cab.stripes.every((c) => HEX.test(c))), `${d.id}'s cab has bad stripes`);
+    need(cab.camo === undefined || (Array.isArray(cab.camo) && cab.camo.length === 3 && cab.camo.every((c) => HEX.test(c))), `${d.id}'s cab has bad camo`); need(cab.tagline === undefined || text(cab.tagline), `${d.id}'s cab has a bad tagline`);
     need(text(cab.roofSign) && Array.isArray(cab.decals) && cab.decals.length === 2 && cab.decals.every(text), `${d.id}'s cab has no sign or decals`);
   }
 }
@@ -34,6 +36,8 @@ const CABBIES = {
   kip: { coat: '#fbf4e4', skin: '#633d27', hair: '#ffe467', legs: '#ed4774', cut: 'short', body: 'jacket', wear: ['grin', 'mohawk', 'shades', 'scarf'], trim: '#ed4774' },
   nori: { coat: '#ff6099', skin: '#f3c7a0', hair: '#57c21d', legs: '#243260', cut: 'bob', body: 'jacket', wear: ['grin', 'headset'], trim: '#243260' },
   suzu: { coat: '#234a96', skin: '#e9b78f', hair: '#17161c', legs: '#1b2233', cut: 'bun', body: 'jacket', wear: ['grin', 'scarf', 'glasses'], trim: '#e44138' },
+  taylor: { coat: '#5b8fb0', skin: '#f2c3a2', hair: '#9a7147', legs: '#27406a', cut: 'short', body: 'jacket', wear: ['grin', 'glasses', 'curls'], trim: '#3f6f90' },
+  marshall: { coat: '#3b3b41', skin: '#edbd9b', hair: '#4a3324', legs: '#191a1f', cut: 'short', body: 'jacket', wear: ['grin', 'goatee', 'scarf'], trim: '#141418' },
 };
 /** The person to draw for a driver. `driver.look` in the content wins; someone new gets clothes in their cab's colours and a face from their id. `model` names a body of their own (`driver.model`), worn once it is in. */
 export function cabbie(driver) {

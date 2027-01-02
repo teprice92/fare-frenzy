@@ -41,6 +41,7 @@ export const arrowThemes = {
   florence: { style: 'wood', color: '#e6a05d', asset: null },
   vegas: { style: 'neon', color: '#ff68cc', asset: null },
   tokyo: { style: 'tokyo', color: '#65dbff', asset: null },
+  sanFrancisco: { style: 'cablecar', color: '#ffb52e', asset: null },
   kiteBay: { style: 'kite', color: '#32ff92', asset: null }
 }
 

@@ -25,7 +25,7 @@ const follow = (sim, points, cap, seconds) => {
 }
 
 test('ten to twelve landmarks a map, each with a name of its own, an icon, a colour and a model', () => {
-  const view = ['View', 'More'].map((f) => readFileSync(new URL(`../src/engine/landmark${f}.js`, import.meta.url), 'utf8')).join('\n')
+  const view = ['View', 'More', 'Bay'].map((f) => readFileSync(new URL(`../src/engine/landmark${f}.js`, import.meta.url), 'utf8')).join('\n')
   for (const [m, c] of worlds) {
     assert.ok(c.heroes.length >= 10 && c.heroes.length <= 12, `${m.id}: ${c.heroes.length}`)
     assert.equal(c.heroes.length, m.destinations.filter((d) => d.landmark).length, 'every one asked for is built')
@@ -91,7 +91,7 @@ test('people come out of landmarks and hail cabs, priced like anyone else', () =
 test('the next fare hardly ever goes back to where the last one ended, and re-aiming one changes neither its price nor its time', () => {
   for (const m of maps) {
     let same = 0, n = 0
-    for (let seed = 1; seed <= 25; seed++) {
+    for (let seed = 1; seed <= 100; seed++) {
       const s = new Shift(m, dice(seed * 7919), { free: true }), pick = dice(seed * 104729); let at = { x: 0, z: 0 }, last = null
       for (let k = 0; k < 10; k++) {
         const near = [...s.waiting].sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)), w = near[Math.floor(pick() * 3)]; s.waiting.splice(s.waiting.indexOf(w), 1); n++; if (w.stops[0].goal.id === last) same++
@@ -126,7 +126,7 @@ test('content with a landmark or a feature that makes no sense is refused; one t
 
 test('pits, roofs and pillars keep off the streets and the shortcuts, and bridges clear the traffic', () => {
   for (const [m, c] of worlds) {
-    const half = c.X[0].width / 2, over = (o) => [...c.X.map((r) => o.x0 < r.at + half && o.x1 > r.at - half), ...c.Z.map((r) => o.z0 < r.at + half && o.z1 > r.at - half)].some(Boolean), sea = (o) => o.x1 > c.bounds.x1
+    const half = c.X[0].width / 2, over = (o) => [...c.X.map((r) => o.x0 < r.at + half && o.x1 > r.at - half), ...c.Z.map((r) => o.z0 < r.at + half && o.z1 > r.at - half)].some(Boolean), sea = (o) => o.x1 > c.bounds.x1 || o.z0 < c.bounds.z0
     for (const p of c.pits) { assert.ok(!over(p), `${m.id}: a hole in the road`); assert.ok(!c.blocksShortcut(p.x0, p.x1, p.z0, p.z1)) }
     for (const p of c.posts) assert.ok(!over(p))
     for (const s of c.slabs) if (over(s) && !sea(s) && s.look !== 'wood') { assert.equal(s.look, 'deck'); assert.ok(s.y0 - Math.max(c.height(s.x0, s.z0), c.height(s.x1, s.z1)) > 4.5, `${m.id}: low bridge`) }

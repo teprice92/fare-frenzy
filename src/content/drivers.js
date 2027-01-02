@@ -1,6 +1,9 @@
 // Selection order. Ratings are display pips, with nine to spend per driver.
 export const driverStatBounds = { min: 1, max: 5, total: 9 }
 
+/** The six-stripe pride flag, top to bottom, a touch brighter than cloth so it stays clean in shade. */
+const PRIDE = ['#F01818', '#FF8A0F', '#FFE600', '#0AA13C', '#1560FF', '#8A1FB0']
+
 export const drivers = [
   {
     id: 'pippa', name: 'Pippa Skeg', model: 'Pippa', homeMap: 'kiteBay', persona: 'daredevil',
@@ -120,6 +123,36 @@ export const drivers = [
     cab: { model: 'EV', livery: 'Fold angular wings along the door creases and trail three stars across the trunk.',
       bodyStyle: 'sedan', primary: '#E1EEFF', secondary: '#234A96', accent: '#E44138',
       roofSign: 'FOLD', decals: ['wings', 'stars'] },
+    stats: { speed: 4, acceleration: 2, handling: 3 }
+  },
+  {
+    id: 'taylor', name: 'Taylor', model: 'Taylor', homeMap: 'florence', persona: 'performer',
+    personality: 'Planned the scenic route weeks ago',
+    bio: 'Taylor left Florence for Japan and came home with a Godzilla selfie and a fiancé who still laughs at his detours. Marshall gets shotgun for life.',
+    direction: 'Warm, bright baritone with a grin in every word. Gush over the passenger, gasp like a game-show contestant and sign off like the end of a great date.',
+    voice: {
+      pickup: ['Welcome to the Pride Ride! Glitter’s free.', 'Hop in! My fiancé says I talk too much.'],
+      nearMiss: ['Not the disco ball!', 'We have a wedding to get to!'],
+      shiftEnd: ['That’s a wrap. Marshall, start the ramen!', 'Home to Florence. Home to him.']
+    },
+    cab: { name: 'Pride Ride', model: 'Convertible', livery: 'Run the six-stripe pride flag along both flanks and over the bonnet and boot on pearl white. Scatter confetti round it, hang hearts on the doors and a disco ball over the sign.',
+      bodyStyle: 'coupe', primary: '#FFF6FB', secondary: '#FF4FA3', accent: '#FFFFFF',
+      roofSign: 'PRIDE', decals: ['hearts', 'stars'], stripes: PRIDE },
+    stats: { speed: 3, acceleration: 2, handling: 4 }
+  },
+  {
+    id: 'marshall', name: 'Marshall', model: 'Marshall', homeMap: 'florence', persona: 'observer',
+    personality: 'Says little, parks perfectly',
+    bio: 'Marshall packed one good haori for Osaka and wore it all over Japan. Back in Florence he works the late shift unseen. Only his fiancé Taylor ever spots the box.',
+    direction: 'Low, dry and unhurried, with one eyebrow raised. Deadpan the pickup, allow one startled yelp and let real fondness slip out at the end.',
+    voice: {
+      pickup: ['Get in. Nobody saw you.', 'You get the quiet fiancé tonight.'],
+      nearMiss: ['Mind the box!', 'Taylor can’t hear about that!'],
+      shiftEnd: ['Lights down. Back in the box.', 'Done. My favorite passenger’s waiting up.']
+    },
+    cab: { name: 'Tactical Taxi', tagline: 'TACTICAL TAXI ACTION', model: '4x4', livery: 'Break up the olive paint with large black, dark green and drab patches. Strap a cardboard box to the roof rack with a red alert mark over it, and letter the tail in radio-screen green.',
+      bodyStyle: 'wagon', primary: '#59633A', secondary: '#15181A', accent: '#4DF5A3',
+      roofSign: '!', decals: ['stars', 'stripe'], camo: ['#2A3823', '#857D55', '#121517'] },
     stats: { speed: 4, acceleration: 2, handling: 3 }
   }
 ]

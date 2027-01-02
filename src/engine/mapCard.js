@@ -23,9 +23,17 @@ function tokyoCard(id, v) {
   out.push(`<rect y="36" width="120" height="8" fill="${v.road}" opacity=".72"/><path d="M0 36.3h120" stroke="${v.accent}" stroke-width=".7"/>`); let d = ''; for (let k = 0; k < 26; k++) d += `M${n(r(k, 21) * 120)} ${n(r(k, 22) * 38)}l-.8 5`; out.push(`<path d="${d}" stroke="#d6ecff" stroke-width=".45" opacity=".55"/>`); return svg(out);
 }
 
+/** Gold evening by the bay: the bridge in its fog, and houses that step up a hill with a cable car on it. */
+function bayCard(id, v) {
+  const n = (x) => x.toFixed(1), out = [`<rect width="120" height="44" fill="${v.sky}"/><rect y="13" width="120" height="31" fill="${v.fog}"/><circle cx="14" cy="17" r="5" fill="${v.sun}"/><rect y="28" width="60" height="9" fill="${v.sky}" opacity=".75"/>`];
+  let wires = ''; for (let x = 15; x < 46; x += 3) wires += `M${x} ${n(8 + 15 * (1 - ((x - 30) / 15) ** 2))}V25`; out.push(`<path d="M0 22Q8 20 15 7Q30 39 45 7Q52 20 58 23" fill="none" stroke="${v.accent}" stroke-width="1"/><path d="${wires}" stroke="${v.accent}" stroke-width=".4"/><path d="M0 25.500h60M15 5v27M45 5v27M13.500 11h3M43.500 11h3M13.500 17h3M43.500 17h3" stroke="${v.accent}" stroke-width="1.9"/><path d="M-4 31q8-5 16-2t15-1 16 1 17 2v4H-4z" fill="#fff" opacity=".7"/>`);
+  out.push(`<path d="M50 37Q66 34 82 22T120 11V44H50z" fill="#8a9a68"/>`); for (let k = 0; k < 7; k++) { const x = 57 + k * 9, y = [35, 32, 27, 21.5, 17, 14, 12][k], h = 9 + hash(id, k) * 3, c = v.buildingPalette[(k * 3) % v.buildingPalette.length]; out.push(`<path d="M${x} ${n(y + 12)}V${n(y - h + 3)}l4-3.600 4 3.600V${n(y + 12)}z" fill="${c}"/><path d="M${n(x - 0.4)} ${n(y - h + 3.2)}l4.400-4 4.400 4" fill="none" stroke="#fff6e6" stroke-width=".8"/><path d="M${x + 2} ${n(y - h + 5)}h1.600v2.400h-1.600zM${n(x + 4.6)} ${n(y - h + 5)}h1.600v2.400h-1.600z" fill="#2f4552"/>`); }
+  out.push(`<path d="M0 44V37H56Q72 36 88 27T120 17V44z" fill="${v.road}"/><path d="M0 40.500H57Q74 39 90 31T120 21" fill="none" stroke="#ffc021" stroke-width="1" stroke-dasharray="6 4"/><g transform="rotate(-28 86 24)"><rect x="79" y="20.500" width="14" height="5.500" fill="#a5302a"/><rect x="78" y="19.400" width="16" height="1.400" fill="#f6e7c4"/><path d="M80.500 22h3v2h-3zM84.700 22h3v2h-3zM88.900 22h3v2h-3z" fill="#ffe9b0"/></g>`); return svg(out);
+}
+
 /** @returns SVG text. Only validated colours and numbers go into it. */
 export function mapCard({ id, city }) {
-  const v = visualOf(city), theme = themeOf(city); if (theme === 'tokyo') return tokyoCard(id, v); if (theme === 'neon') return neonCard(id, v); const desert = themeOf(city) === 'desert', p = v.buildingPalette, out = [];
+  const v = visualOf(city), theme = themeOf(city); if (theme === 'tokyo') return tokyoCard(id, v); if (theme === 'neon') return neonCard(id, v); if (theme === 'bay') return bayCard(id, v); const desert = themeOf(city) === 'desert', p = v.buildingPalette, out = [];
   out.push(`<rect width="120" height="44" fill="${v.sky}"/><rect y="18" width="120" height="26" fill="${v.fog}"/><circle cx="${desert ? 92 : 24}" cy="11" r="6" fill="${v.sun}"/>`);
   if (desert) out.push(`<path d="M0 30V20h14l3-5h17l4 6h20l5-9h22l4 7h14l3 5h14v8z" fill="#c08672" opacity=".75"/><rect y="29" width="120" height="8" fill="${v.sidewalk}"/>`);
   else out.push(`<path d="M0 30V24q18-9 38-2t40-3 42 4v7z" fill="${v.sky}" opacity=".45"/><rect y="28" width="120" height="9" fill="${v.sky}" opacity=".8"/>`);

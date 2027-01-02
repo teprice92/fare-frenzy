@@ -12,7 +12,7 @@ const KEY = 'ff-audio', START = { music: 0.7, effects: 0.8, voices: 0.9 };
 export const VOLUMES = Object.keys(START);
 const LOOPS = ['engine-idle', 'engine-drive', 'tyre-drift', 'boost-loop', 'wind'];
 /** How loud each one-shot is against the engine, and how much its pitch may wander so repeats don't sound stamped. */
-const MIX = { pickup: [0.8], dropoff: [0.7], delivery: [0.9], tip: [0.4, 0.06], combo: [0.5], 'combo-lost': [0.35], timeout: [0.45], crash: [0.9, 0.12], bump: [0.6, 0.15], land: [0.8, 0.1], hop: [0.35, 0.05], boost: [0.6, 0.05], 'near-miss': [0.55, 0.12], 'horn-1': [0.3, 0.14], 'horn-2': [0.3, 0.14], tick: [0.35], 'shift-over': [0.7], 'rank-up': [0.7], 'menu-move': [0.3], 'menu-select': [0.45] };
+const MIX = { pickup: [0.8], dropoff: [0.7], delivery: [0.9], tip: [0.4, 0.06], combo: [0.5], 'combo-lost': [0.35], timeout: [0.45], crash: [0.9, 0.12], bump: [0.6, 0.15], land: [0.8, 0.1], hop: [0.35, 0.05], boost: [0.6, 0.05], 'near-miss': [0.55, 0.12], 'horn-1': [0.3, 0.14], 'horn-2': [0.3, 0.14], 'cable-bell': [0.4, 0.03], tick: [0.35], 'shift-over': [0.7], 'rank-up': [0.7], 'menu-move': [0.3], 'menu-select': [0.45] };
 const VOICE_GAP = 2.4;                                     // seconds between two remarks, unless the second one matters
 const MATTERS = new Set(['pickup', 'delivery', 'tip', 'timeout']);
 
@@ -45,9 +45,9 @@ export class Audio {
   /** Which city it is, and whether the title theme plays instead of the city's own track. */
   scene(map, title) {
     this.title = title; const id = mapSlot(map), fresh = id !== this.map; this.map = id; if (!this.ctx) return;
-    const own = `music-${id}`; this.bank.index.then(() => { if (this.map === id && this.title === title) this.music.play(title && this.bank.has('music-title') ? 'music-title' : own); });
+    this.bank.index.then(() => { if (this.map === id && this.title === title) this.music.play(title && this.bank.has('music-title') ? 'music-title' : this.bank.cityClip('music', id)); });
     if (!fresh) return; const old = this.air; this.air = null; if (old) { old.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4); old.src.stop(this.ctx.currentTime + 2); this.bank.forget(old.slot); }
-    const slot = `ambience-${id}`; this.bank.get(slot).then((got) => { if (!got || this.map !== id || this.air) return; this.air = this.loop(got, this.bed); this.air.slot = slot; this.air.g.gain.setTargetAtTime(this.air.trim, this.ctx.currentTime, 0.8); });
+    this.bank.index.then(() => { const slot = this.bank.cityClip('ambience', id); return this.bank.get(slot).then((got) => { if (!got || this.map !== id || this.air) return; this.air = this.loop(got, this.bed); this.air.slot = slot; this.air.g.gain.setTargetAtTime(this.air.trim, this.ctx.currentTime, 0.8); }); });
   }
   /** Every frame. `on` while driving, `paused` in the pause menu. */
   update(car, inp, on, paused, dt) {
@@ -95,5 +95,5 @@ export class Audio {
 
   /** Try a sound without shipping it: a file named after its slot, dropped on the window. Resolves to the slot, or null if it isn't one. */
   async dropped(file, isSlot) { const slot = file.name.replace(/\.[^.]+$/, '').toLowerCase(); this.start(); if (!this.ctx || !isSlot(slot)) return null; const b = await this.ctx.decodeAudioData(await file.arrayBuffer()); this.bank.fill(slot, b);
-    if (LOOPS.includes(slot)) { this.loops[slot]?.src.stop(); this.loops[slot] = this.loop(this.bank.peek(slot), slot.startsWith('engine') ? this.load : this.bus.effects); } else if (slot === this.music.slot || (slot === 'music-title' && this.title)) { this.music.slot = null; this.scene(this.map, this.title); } else if (this.air?.slot === slot) { this.air.src.stop(); this.air = this.loop(this.bank.peek(slot), this.bed); this.air.slot = slot; this.air.g.gain.value = 1; } return slot; }
+    if (LOOPS.includes(slot)) { this.loops[slot]?.src.stop(); this.loops[slot] = this.loop(this.bank.peek(slot), slot.startsWith('engine') ? this.load : this.bus.effects); } else if (slot === this.music.slot || (slot === 'music-title' && this.title) || slot === `music-${this.map}`) { this.music.slot = null; this.scene(this.map, this.title); } else if (this.air && (this.air.slot === slot || slot === `ambience-${this.map}`)) { this.air.src.stop(); this.air = this.loop(this.bank.peek(slot), this.bed); this.air.slot = slot; this.air.g.gain.value = 1; } return slot; }
 }

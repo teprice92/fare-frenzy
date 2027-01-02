@@ -11,10 +11,10 @@ const WALK = 5;                   // sidewalk width
 const SEA = { sea: true, water: 5 };         // off the end of a pier
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 
-/** Turns the content grid (columnHeights + rowHeights) into road lists and crossing heights. */
+/** Turns the content grid (columnHeights + rowHeights, and `hills[row][column]` on top if it has any) into road lists and crossing heights. */
 function layout(grid) {
   const road = (_, i) => ({ at: grid.origin + i * grid.spacing, width: grid.width });
-  return { X: grid.columnHeights.map(road), Z: grid.rowHeights.map(road), H: grid.rowHeights.map((r) => grid.columnHeights.map((c) => c + r)) };
+  return { X: grid.columnHeights.map(road), Z: grid.rowHeights.map(road), H: grid.rowHeights.map((r, j) => grid.columnHeights.map((c, i) => c + r + (grid.hills?.[j]?.[i] ?? 0))) };
 }
 
 export class City {
@@ -22,11 +22,13 @@ export class City {
     this.def = def; Object.assign(this, layout(def.grid)); this.lanes = def.grid.lanes ?? 4;
     const m = 40, last = (l) => l[l.length - 1];
     this.bounds = { x0: this.X[0].at - this.X[0].width / 2 - m, x1: last(this.X).at + last(this.X).width / 2 + m, z0: this.Z[0].at - this.Z[0].width / 2 - m, z1: last(this.Z).at + last(this.Z).width / 2 + m };
-    this.theme = themeOf(def); this.heights = THEMES[this.theme].heights;
+    this.theme = themeOf(def); this.sea = !!THEMES[this.theme].sea; this.heights = THEMES[this.theme].heights;
     this.boxes = []; this.ramps = []; this.trees = []; this.parked = []; this.hash = new Map();
-    this.shortcuts = def.shortcuts || [];
+    this.shortcuts = def.shortcuts || []; this.avenues = def.avenues || []; this.tracks = def.tracks || [];
+    // Everything that runs across the blocks: shortcuts, and avenues piece by piece. Buildings keep out of all of it.
+    this.cuts = [...this.shortcuts, ...this.avenues.flatMap((a) => a.points.slice(1).map((to, k) => ({ from: a.points[k], to, width: a.width })))];
     this.rand = rng(def.seed ?? 1977);
-    Object.assign(this, { pits: [], slabs: [], spans: [], jumps: [], posts: [], works: [], annexes: [], owned: new Map() });
+    Object.assign(this, { pits: [], slabs: [], spans: [], jumps: [], posts: [], works: [], beds: [], annexes: [], owned: new Map() });
     this.buildGraph(); this.strip = THEMES[this.theme].boulevard ? this.findStrip(def.destinations || []) : -1; this.resorts = []; this.motels = []; this.alleys = [];
     this.heroes = this.placeHeroes(def.destinations || []); layFeatures(this, def.features || []);
     this.landmarks = THEMES[this.theme].landmarks ? this.placeLandmarks(def.destinations || [], THEMES[this.theme].landmarks) : [];
@@ -144,7 +146,7 @@ export class City {
   }
   /** The rest of a landmark's or a feature's block: buildings along whatever edges are free, uneven and with gaps, and trees behind them. */
   fillOwned({ kind, keep }, { x0, x1, z0, z1 }, i, tree) {
-    const R = this.rand, main = this.theme === 'tokyo' && (i === this.strip - 1 || i === this.strip), [lo, hi, D] = { coast: [9, 34, 22], desert: [5.4, 11, 18], neon: [8, 26, 22], tokyo: main ? [24, 50, 20] : [14, 46, 20] }[this.theme], gap = this.theme === 'tokyo' ? 0.5 : 7;
+    const R = this.rand, main = this.theme === 'tokyo' && (i === this.strip - 1 || i === this.strip), [lo, hi, D] = { coast: [9, 34, 22], bay: [8, 20, 18], desert: [5.4, 11, 18], neon: [8, 26, 22], tokyo: main ? [24, 50, 20] : [14, 46, 20] }[this.theme], gap = this.theme === 'tokyo' ? 0.5 : 7;
     const free = (a, b, c, e, g = 3) => !this.blocksShortcut(a, b, c, e) && !keep.some((k) => a < k.x1 + g && b > k.x0 - g && c < k.z1 + g && e > k.z0 - g), put = (a, b, c, e) => { const h = R.range(lo, hi), tone = R(); if (R() < (main ? 1 : 0.88) && free(a, b, c, e)) this.addBox(a, b, c, e, h, 'building', tone); };
     const run = (a, b, use) => { for (let s = a; s < b - 12;) { const w = Math.min(b - s, R.range(13, 26)); use(s, s + w); s += w + gap; } };
     for (const [c, e] of [[z0, z0 + D], [z1 - D, z1]]) run(x0, x1, (a, b) => put(a, b, c, e)); for (const [a, b] of [[x0, x0 + D], [x1 - D, x1]]) run(z0 + D + 6, z1 - D - 6, (c, e) => put(a, b, c, e));
@@ -159,7 +161,7 @@ export class City {
   }
   /** Does this box reach into a shortcut corridor? */
   blocksShortcut(x0, x1, z0, z1) {
-    return this.shortcuts.some((s) => {
+    return this.cuts.some((s) => {
       const len = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z), ux = (s.to.x - s.from.x) / len, uz = (s.to.z - s.from.z) / len;
       const d = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - s.from.x) * -uz + (z - s.from.z) * ux), t = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => (x - s.from.x) * ux + (z - s.from.z) * uz);
       const w = s.width / 2 + 1.5;
@@ -178,7 +180,7 @@ export class City {
   /** The edge of the world for a circle: the shore, or the sides of the water round a pier once it is out there. */
   edgeAt(p, r) {
     const B = this.bounds; if (!this.annexes.length || (p.x > B.x0 + r && p.x < B.x1 - r && p.z > B.z0 + r && p.z < B.z1 - r)) return B;
-    for (const a of this.annexes) if (p.x > a.x0 && p.z > a.z0 - 2 && p.z < a.z1 + 2) { if (p.x > B.x1 + r) return a; if (p.z > a.z0 + r && p.z < a.z1 - r) return { ...B, x1: a.x1 }; }
+    for (const a of this.annexes) if (a.side === 'n') { if (p.z < a.z1 && p.x > a.x0 - 2 && p.x < a.x1 + 2) { if (p.z < B.z0 - r) return a; if (p.x > a.x0 + r && p.x < a.x1 - r) return { ...B, z0: a.z0 }; } } else if (p.x > a.x0 && p.z > a.z0 - 2 && p.z < a.z1 + 2) { if (p.x > B.x1 + r) return a; if (p.z > a.z0 + r && p.z < a.z1 - r) return { ...B, x1: a.x1 }; }
     return B;
   }
   /** Push a circle out of every solid. Calls hit(nx, nz) once per contact. */
@@ -212,6 +214,7 @@ export class City {
 
   /** Which sides of a box stand on a sidewalk: [west, east, north, south], 1 or 0. For drawing shop fronts only. */
   faces(o) {
+    if (o.quiet) return [0, 0, 0, 0];                     // somebody's home
     const on = (v, side, roads) => (o.kind === 'building' && !o.floating && !this.boxes.some((b) => b !== o && b.x0 < o.x0 && b.x1 > o.x1 && b.z0 < o.z0 && b.z1 > o.z1) && roads.some((r) => Math.abs(r.at + side * (r.width / 2 + WALK) - v) < 0.6) ? 1 : 0);
     return [on(o.x0, 1, this.X), on(o.x1, -1, this.X), on(o.z0, 1, this.Z), on(o.z1, -1, this.Z)];
   }
@@ -248,14 +251,20 @@ export class City {
     for (const l of this.landmarks) if (l.i === i && l.j === j) { const d = l.kind === 'shrine' ? l.z1 - l.z0 : 0, a = l.sz < 0 ? 0.02 : 0.42; if (d) this.addBox(l.x0 + 2, l.x1 - 2, l.z0 + d * a, l.z0 + d * (a + 0.56), l.h, 'landmark'); else this.addBox(l.x0, l.x1, l.z0, l.z1, l.h, 'landmark'); }   // a shrine's forecourt stays open
     if (this.theme === 'tokyo' && this.tokyoBlock(kind, i, j, { x0, x1, z0, z1, mx, mz }, R, tree)) return;
     if (this.theme === 'neon' && this.neonBlock(kind, i, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
-    if (this.theme !== 'coast' && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
+    if (!this.sea && this.desertBlock(kind, { x0, x1, z0, z1, mx, mz, w, d }, R, tree)) return;
     if (tall) {                                           // lots with drivable alleys between
       const n = kind === 'tower' ? 3 : 4, gap = 9, lw = (w - gap * (n - 1)) / n, ld = (d - gap * (n - 1)) / n;
       for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) {
         const bx = x0 + a * (lw + gap), bz = z0 + c * (ld + gap), h = R.range(...tall);
         this.addBuilding(bx, bx + lw, bz, bz + ld, h);
-        if (h > 40 && R() < 0.7) this.addBox(bx + lw * 0.22, bx + lw * 0.78, bz + ld * 0.22, bz + ld * 0.78, h * 1.25, 'building', R());
+        if (h > 40 && R() < 0.7) { const o = [bx + lw * 0.22, bx + lw * 0.78, bz + ld * 0.22, bz + ld * 0.78], tone = R(); if (!this.blocksShortcut(...o)) this.addBox(...o, h * 1.25, 'building', tone); }
       }
+    } else if (kind === 'rows') {                         // narrow houses shoulder to shoulder, each at the height of its own bit of hill, and gardens behind
+      const D = 15, GAP = 6, put = (a, b, c, e, front) => { const h = R.range(8, 13), tone = R(), home = R() < 0.82; if (this.blocksShortcut(a, b, c, e)) return; const o = this.addBox(a, b, c, e, h, 'building', tone); if (home) Object.assign(o, { quiet: true, row: front }); };
+      const split = (a, b, use) => { const n = Math.round((b - a) / 9.6), s = (b - a) / n; for (let k = 0; k < n; k++) use(a + k * s, a + (k + 1) * s - 0.15); };
+      for (const [a, b] of [[x0, mx - GAP], [mx + GAP, x1]]) split(a, b, (s, e) => { put(s, e, z0, z0 + D, 'n'); put(s, e, z1 - D, z1, 's'); });
+      for (const [a, b] of [[z0 + D + 1, mz - GAP], [mz + GAP, z1 - D - 1]]) split(a, b, (s, e) => { put(x0, x0 + D, s, e, 'w'); put(x1 - D, x1, s, e, 'e'); });
+      for (let k = 0; k < 22; k++) { const x = R.range(x0 + D + 4, x1 - D - 4), z = R.range(z0 + D + 4, z1 - D - 4); if (Math.abs(x - mx) > 8 && Math.abs(z - mz) > 8 && !this.blocksShortcut(x - 1, x + 1, z - 1, z + 1)) tree(x, z); }
     } else if (kind === 'park') {
       for (let k = 0; k < 46; k++) { const x = R.range(x0, x1), z = R.range(z0, z1); if (Math.abs(x - mx) > 10 && Math.abs(z - mz) > 10) tree(x, z); }
       this.addRamp({ x: mx, z: mz, dir: R.pick(['n', 's', 'e', 'w']), width: 10, length: 14, height: 3 });

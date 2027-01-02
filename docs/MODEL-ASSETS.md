@@ -83,17 +83,21 @@ The choice is content (`cab.model` in `src/content/drivers.js`). House colours, 
 | Kip | Van | coded van |
 | Nori | Hatch | coded hatchback |
 | Suzu | EV | coded sedan |
+| Taylor | Convertible, as the Pride Ride | coded coupe, same flag |
+| Marshall | 4x4, as the Tactical Taxi | coded wagon, same camouflage and box |
 
-**The cabbies themselves.** All eight have models of their own since 2026-12-30: `model: 'Bram'` in `src/content/drivers.js`, slot `driver-bram`. They wear them on the driver screen, in the portraits and at the wheel. The ones made in code are still there and drive until the file is in, or if it fails. Making more in Higgsfield costs credits: ask Taylor first.
+The flag on the Pride Ride and the camouflage on the Tactical Taxi are not textures: `pride.js` and `stealth.js` colour the model's painted texels by where they are on the cab, so no second cab file is needed and seams, chrome and glass stay as they were.
 
-Sources are in `~/workspace/fare-frenzy-higgsfield/` (jobs, credits and faults in `NOTES.md` there): `pippa-tripo-rigged.glb`, and `<name>-tripo-fitted.glb` for the other seven. To build one again, copy it to a folder as `SK_Driver_<Name>.glb` and run the tool on that folder.
+**The cabbies themselves.** All ten have models of their own, eight since 2026-12-30, Taylor and Marshall since 2026-12-31: `model: 'Bram'` in `src/content/drivers.js`, slot `driver-bram`. They wear them on the driver screen, in the portraits and at the wheel. The ones made in code are still there and drive until the file is in, or if it fails. Making more in Higgsfield costs credits: ask Taylor first.
 
-**Skeletons: turn the model to face +z before paying for rigging.** Higgsfield's 3D Rigging takes +z for the front, and Tripo's files face +x. Given one as it comes, it puts the arms through the chest and back, and says nothing. The tell is the tool's line "arms rest N degrees from hanging": about 35 is right for this pose, under 15 is sideways. The seven were fitted with Pippa's skeleton instead, which is free and works because all eight share one build and one pose:
+Sources are in `~/workspace/fare-frenzy-higgsfield/` (jobs, credits and faults in `NOTES.md` there): `pippa-tripo-rigged.glb`, and `<name>-tripo-fitted.glb` for the other nine. To build one again, copy it to a folder as `SK_Driver_<Name>.glb` and run the tool on that folder.
+
+**Skeletons: turn the model to face +z before paying for rigging.** Higgsfield's 3D Rigging takes +z for the front, and Tripo's files face +x. Given one as it comes, it puts the arms through the chest and back, and says nothing. The tell is the tool's line "arms rest N degrees from hanging": about 35 is right for this pose, under 15 is sideways. The other nine were fitted with Pippa's skeleton instead, which is free and works because all ten share one build and one pose:
 
     python3 -I tools/rig-like.py pippa-tripo-rigged.glb bram-tripo.glb bram-tripo-fitted.glb --head=-.14,.14,1.2,1.4,.07,.4
     python3 -I tools/rig-like.py pippa-tripo-rigged.glb tansy-tripo.glb tansy-tripo-fitted.glb --hair '#6f2018'
 
-`--head` is a box in which everything belongs to the head (Bram's beard); `--hair` is the colour of hair that falls over the back (Tansy; Velva is `#e0458f`). Orris, Kip, Nori and Suzu need neither.
+`--head` is a box in which everything belongs to the head (Bram's beard); `--hair` is the colour of hair that falls over the back (Tansy; Velva is `#e0458f`). Orris, Kip, Nori, Suzu, Taylor and Marshall need neither.
 
 People have a few corrections of their own in `tools/models.json`, in metres after scaling, facing +z. `keep` round the whole face matters most: without it spectacles turn into octagons and an eye can lose a corner.
 

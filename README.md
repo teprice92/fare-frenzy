@@ -2,6 +2,13 @@
 
 Arcade taxi driving in the browser. Pick people up, follow the arrow, drift and jump your way there, and get paid before the clock runs out. No install, no build step.
 
+**Version 0.15.0**: San Francisco, a fifth map. Streets so steep that the cab leaves the ground at the top, a street of hairpins with a shortcut down the middle, an orange bridge you can drive across, cable cars that won't wait for you, and fog coming in off the bay.
+
+![Over the top of a hill in San Francisco](docs/fare-frenzy-v015-hill-launch.png)
+
+![Twelve places to go in San Francisco](docs/fare-frenzy-v015-landmarks.png)
+**Not released yet**: two new cabbies, Taylor and Marshall, ten in all, each with a cab to match. Taylor has the Pride Ride, a rainbow convertible with a flag for a roof sign and a mirror ball on top. Marshall has the Tactical Taxi, a camouflaged 4x4 with a cardboard box on the roof and a red "!" over it.
+
 **Version 0.14.0**: twelve landmarks on every map, each with its own forecourt, flags and a crowd that cheers when you deliver someone; people who come out of them and want a cab; and a 3D model for each of the eight cabbies.
 
 **Version 0.13.0**: landmarks you can steer by and get fares to, seven or eight on each map; signed stunt ramps, rooftop runs, garage spirals and flyovers; and pits, canals and a pier to misjudge.
@@ -42,9 +49,9 @@ Then open http://localhost:8000.
 - **JUMPS:** orange chevrons, cones and a banner mark a ramp. Air pays tips. Miss, and a pit has a ramp out, while water costs you a second or two before you are put back on the road.
 - **GROUPS:** two to four people, several stops, one clock. Tips count for everyone aboard, and nothing is paid until the last stop.
 - **FREE DRIVE:** no clocks, for learning the car and the streets.
-- **MAP:** Florence, Kite Bay, Las Vegas or Tokyo. Click a picture, or use left and right.
+- **MAP:** Florence, Kite Bay, Las Vegas, Tokyo or San Francisco. Click a picture, or use left and right.
 - **LICENSE:** shifts, earnings and deliveries from every finished shift count towards the next one. Progress is saved in your browser.
-- **GARAGE:** paint each driver's cab in any colour you have opened, or put it back in its house colors. All four maps are open from the start.
+- **GARAGE:** paint each driver's cab in any colour you have opened, or put it back in its house colors. All five maps are open from the start.
 - **SOUND:** levels for music, effects and voices, and rumble on or off. Music and voices are still to come.
 
 ## Controls
